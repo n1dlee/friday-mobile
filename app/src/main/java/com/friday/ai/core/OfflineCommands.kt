@@ -1,5 +1,7 @@
 package com.friday.ai.core
 
+import com.friday.ai.domain.model.CommandResult
+
 /**
  * The phrase list Friday can understand with no network at all.
  *
@@ -51,23 +53,54 @@ object OfflineCommands {
      * whether the user should simply be told there's no connection.
      */
     fun isOfflineCapable(command: Any?): Boolean = when (command) {
-        is com.friday.ai.domain.model.CommandResult.ToggleFlashlight,
-        is com.friday.ai.domain.model.CommandResult.Flashlight,
-        is com.friday.ai.domain.model.CommandResult.SendMessage,
-        is com.friday.ai.domain.model.CommandResult.DeviceControl,
-        is com.friday.ai.domain.model.CommandResult.SetAlarm,
-        is com.friday.ai.domain.model.CommandResult.SetTimer,
-        is com.friday.ai.domain.model.CommandResult.OpenApp,
-        is com.friday.ai.domain.model.CommandResult.CloseApp,
-        // Launching an activity needs no network, only the phone.
-        is com.friday.ai.domain.model.CommandResult.OpenSettings,
-        is com.friday.ai.domain.model.CommandResult.OpenCamera,
-        is com.friday.ai.domain.model.CommandResult.RecordAudio -> true
+        is CommandResult.Sequence -> command.steps.all(::isOfflineCapable)
+        // A call or an SMS goes over the phone line; the chats, notes, calendar and modes are on the phone.
+        is CommandResult.Phone -> command !is CommandResult.UseApp && command !is CommandResult.PlayMedia &&
+            command !is CommandResult.WebSearch && command !is CommandResult.FindNearby
+        is CommandResult.Planner -> true
+        is CommandResult.Personal -> command !is CommandResult.Recall
+        is CommandResult.Mode -> command !is CommandResult.Mode.Create && command !is CommandResult.Mode.AddTo
+        CommandResult.TellTime, is CommandResult.ReadMessages, CommandResult.WhatDidIMiss -> true
         else -> false
+    }
+
+    /**
+     * What [heard] asks for. The phone's own ear writes numbers in words, so
+     * what depends on a time or an amount is read again with digits; the rest
+     * is kept as it was said — "скажи, что я один" is not about the number 1.
+     */
+    fun route(heard: String, route: (String) -> CommandResult): CommandResult {
+        val digits = SpokenNumbers.digits(heard)
+        val asSaid = route(heard)
+        val counted = if (digits.equals(heard, ignoreCase = true)) asSaid else route(digits)
+        val command = if (asSaid is CommandResult.ChatMessage || hasNumbers(counted)) counted else asSaid
+        return if (command is CommandResult.ChatMessage) asSms(heard) ?: command else command
+    }
+
+    /** "Напиши маме, что еду": online the model picks a messenger; with no internet only an SMS can go. */
+    private fun asSms(heard: String): CommandResult? =
+        write.find(heard)?.let { MessageRequest.parse("${it.value} смс" + heard.substring(it.range.last + 1)) }
+
+    private val write = Regex("^(?:напиши|отправь|скинь|text|message)(?=\\s)", RegexOption.IGNORE_CASE)
+
+    private fun hasNumbers(c: CommandResult): Boolean = when (c) {
+        is CommandResult.SetAlarm, is CommandResult.SetTimer, is CommandResult.CreateEvent,
+        is CommandResult.RescheduleEvent -> true
+        is CommandResult.DeviceControl -> c.level != null
+        is CommandResult.Mode.Schedule -> true
+        else -> false
+    }
+
+    /** The better of two hearings: free speech, unless only the short list of phrases made sense of it. */
+    fun choose(free: String?, phrase: String?, route: (String) -> CommandResult): String? = when {
+        free.isNullOrBlank() -> phrase?.ifBlank { null }
+        phrase.isNullOrBlank() || isOfflineCapable(route(free, route)) -> free
+        isOfflineCapable(route(phrase)) -> phrase
+        else -> free
     }
 
     /** What Friday says when it heard something it can't do without a network. */
     fun offlineRefusal(russian: Boolean): String =
-        if (russian) "Нет сети — могу только управлять телефоном."
-        else "No connection — I can only control the phone right now."
+        if (russian) "Нет сети. Могу управлять телефоном, звонить, писать SMS, вести заметки и календарь."
+        else "No connection. I can still run the phone, call, text, and keep notes and the calendar."
 }

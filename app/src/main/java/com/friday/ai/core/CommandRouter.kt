@@ -321,6 +321,7 @@ class CommandRouter(private val now: () -> java.time.LocalDateTime = java.time.L
             return CommandResult.SetAlarm(a.time.hour, a.time.minute, label = null, date = a.date)
         }
 
+        TimerRequest.hours(trimmed)?.let { return CommandResult.SetTimer(it, null) }
         for (p in timerPatterns) {
             val m = p.find(trimmed) ?: continue
             val value = m.groupValues[1].toIntOrNull() ?: continue
@@ -538,6 +539,24 @@ class CommandRouter(private val now: () -> java.time.LocalDateTime = java.time.L
 
         return cleaned.ifBlank { text.trim() }
     }
+}
+
+/** "Таймер на час", "на полчаса", "на 2 часа", "на 1 час 30 минут" — in seconds. */
+private object TimerRequest {
+    private val i = RegexOption.IGNORE_CASE
+    private const val ASKED = "(?:поставь\\s+таймер|таймер|засеки|set\\s+(?:a\\s+)?timer|timer)\\s+(?:на\\s+|for\\s+)?"
+    private val half = Regex(ASKED + "(?:пол\\s?часа|half\\s+an\\s+hour)", i)
+    private val hours = Regex(ASKED + "(?:(\\d+)\\s*|an\\s+)?(?:час\\p{L}*|hours?)(?:\\s+(?:и\\s+|and\\s+)?(\\d+)\\s*(?:мин|min))?", i)
+
+    fun hours(text: String): Int? {
+        if (half.containsMatchIn(text)) return HALF_HOUR
+        val m = hours.find(text) ?: return null
+        return (m.groupValues[1].toIntOrNull() ?: 1) * HOUR + (m.groupValues[2].toIntOrNull() ?: 0) * MINUTE
+    }
+
+    private const val HOUR = 3_600
+    private const val HALF_HOUR = 1_800
+    private const val MINUTE = 60
 }
 
 /** Which day a weather question is about. */

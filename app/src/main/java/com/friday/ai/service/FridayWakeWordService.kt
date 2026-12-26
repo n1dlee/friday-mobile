@@ -239,7 +239,8 @@ class FridayWakeWordService : Service() {
         conversation = VoiceConversation(
             scope = scope,
             io = VoiceIO(
-                overlay, speaker, transcriber, OfflineCommandRecognizer(this), wake, notifier, focus,
+                overlay, speaker, transcriber, OfflineCommandRecognizer(this, loaded = { wake.voskModel }), wake,
+                notifier, focus,
                 inCall = { com.friday.ai.core.CallState.inCall(this) }
             ),
             gate = gate,

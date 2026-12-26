@@ -292,7 +292,7 @@ class VoiceConversation(
             return
         }
         io.overlay.listening()
-        val heard = io.offline.listenForCommand(modelPath)
+        val heard = io.offline.listenForCommand(modelPath, gate.commandCheck())
         when {
             mine != turn -> Unit
             heard.isNullOrBlank() -> io.overlay.dismiss()
@@ -302,12 +302,21 @@ class VoiceConversation(
 
     private suspend fun runOffline(mine: Int, heard: String) {
         io.overlay.processing(heard)
-        val command = commands.route(heard)
-        if (!OfflineCommands.isOfflineCapable(command)) {
-            speakAndContinue(mine, OfflineCommands.offlineRefusal(session.russian()), allowFollowUp = false)
+        val russian = session.russian()
+        // "Отправить SMS?" is asked and answered without a network just the same.
+        commands.answerPending(heard, russian)?.let {
+            speakAndContinue(mine, it, allowFollowUp = commands.awaitsMore())
             return
         }
-        val russian = session.russian()
+        if (ConversationControl.isFarewell(heard)) {
+            endConversation()
+            return
+        }
+        val command = OfflineCommands.route(heard, commands::route)
+        if (!OfflineCommands.isOfflineCapable(command)) {
+            speakAndContinue(mine, OfflineCommands.offlineRefusal(russian), allowFollowUp = false)
+            return
+        }
         val reply = spokenReply(commands.execute(command, russian), russian)
         session.log(heard, reply, command::class.simpleName)
         speakAndContinue(mine, reply, allowFollowUp = true)

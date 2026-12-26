@@ -245,7 +245,7 @@ class VoiceConversationTest {
     fun `offline, a request that needs the network is refused plainly`() = runTest {
         every { offline.isOffline() } returns true
         every { wake.modelPath } returns "/model"
-        coEvery { offline.listenForCommand("/model") } returns "какая погода"
+        coEvery { offline.listenForCommand("/model", any()) } returns "какая погода"
         every { commands.route("какая погода") } returns CommandResult.Weather(null)
         val c = conversation()
 
