@@ -41,6 +41,7 @@ private val allGood = FridayCapabilities(
     ),
     integrations = FridayCapabilities.Integrations(groqKey = true, gmail = true, lazuri = true),
     voice = FridayCapabilities.Voice(wakeWordEnabled = true, wakeModelReady = true, voiceProfile = true, listening = true),
+    assistant = FridayCapabilities.Assistant(active = true, seesScreen = true),
     modes = listOf("отдыха")
 )
 

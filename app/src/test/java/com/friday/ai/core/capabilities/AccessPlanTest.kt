@@ -15,7 +15,7 @@ class AccessPlanTest {
             writeSettings = true, nearbyDevices = true, sms = true, backgroundLocation = true, fullScreen = true,
             keptPermissions = true
         ),
-        assistant = FridayCapabilities.Assistant(active = true)
+        assistant = FridayCapabilities.Assistant(active = true, seesScreen = true)
     )
 
     @Test

@@ -385,8 +385,8 @@ internal fun spokenReply(outcome: CommandExecutor.Outcome, russian: Boolean): St
     is CommandExecutor.Outcome.Reply -> outcome.text
     is CommandExecutor.Outcome.Conversation -> outcome.text
     CommandExecutor.Outcome.NeedsScreen ->
-        if (russian) "Экран пока разбираю только из чата: откройте меня и напишите «что на экране»."
-        else "I can only read the screen from the chat for now: open me and type \"what's on my screen\"."
+        if (russian) "Чтобы видеть экран, мне нужно быть цифровым помощником телефона: Настройки → Доступы."
+        else "To see the screen I need to be the phone's digital assistant: Settings → Access."
     is CommandExecutor.Outcome.NeedsFile ->
         if (russian) "Файл выберите в чате: откройте меня и напишите «проанализируй файл»."
         else "Pick the file in the chat: open me and type \"analyze file\"."

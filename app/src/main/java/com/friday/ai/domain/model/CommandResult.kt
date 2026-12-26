@@ -156,7 +156,11 @@ sealed interface CommandResult {
     /** Several commands said in one sentence, carried out in order. */
     data class Sequence(val steps: List<CommandResult>) : CommandResult
 
+    /** "Что на экране?": described aloud. */
     data object AnalyzeScreen : CommandResult
+
+    /** The screen's content, asked for by the model to work with ("переведи это"). */
+    data object ReadScreen : CommandResult
     data class AnalyzeFile(val fileHint: String?) : CommandResult
     data class ChatMessage(val text: String) : CommandResult
 

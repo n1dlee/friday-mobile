@@ -66,8 +66,9 @@ object ToolKit {
         PLANS(
             setOf("create_event", "move_event", "create_note", "remind_near_place"),
             listOf(
-                "календар", "встреч", "событи", "перенес", "заметк", "запиш", "напомн", "напоминани", "calendar",
-                "meeting", "event", "note", "remind", "reschedule"
+                "календар", "встреч", "событи", "перенес", "заметк", "запиш", "сохран",
+                "напомн", "напоминани", "calendar",
+                "meeting", "event", "note", "remind", "reschedule", "save"
             )
         ),
         INFO(
@@ -77,7 +78,11 @@ object ToolKit {
                 "rain", "nearby", "nearest", "briefing", "missed"
             )
         ),
-        MODES(setOf("run_mode"), listOf("режим", "mode"))
+        MODES(setOf("run_mode"), listOf("режим", "mode")),
+        SCREEN(
+            setOf("read_screen"),
+            listOf("экран", "скрин", "это", "эту", "эти", "здесь", "тут", "screen", "this", "here")
+        )
     }
 
     /** The tool the model calls to get the phone's tools. */
@@ -100,9 +105,15 @@ object ToolKit {
         "take", "find", "read", "reply", "check", "message", "dial", "skip", "mute"
     )
 
+    /** What [text] is about, by its words. */
+    fun groups(text: String): Set<Group> {
+        val words = SpokenText.normalise(text).split(' ').filter { it.isNotBlank() }
+        return Group.entries.filter { g -> words.any { w -> g.stems.any { w.startsWith(it) } } }.toSet()
+    }
+
     fun forText(text: String): Kit {
         val words = SpokenText.normalise(text).split(' ').filter { it.isNotBlank() }
-        val groups = Group.entries.filter { g -> words.any { w -> g.stems.any { w.startsWith(it) } } }.toSet()
+        val groups = groups(text)
         val acts = words.any { w -> actionVerbs.any { w.startsWith(it) } }
         return when {
             groups.isNotEmpty() -> Kit.Focused(groups)

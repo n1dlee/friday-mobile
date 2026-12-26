@@ -3,9 +3,11 @@ package com.friday.ai.command
 import android.util.Log
 import com.friday.ai.agent.LearnedCommands
 import com.friday.ai.core.CommandRouter
+import com.friday.ai.core.apps.AppVisibility
 import com.friday.ai.core.modes.ModeEngine
 import java.time.LocalDateTime
 import com.friday.ai.domain.model.CommandResult
+import com.friday.ai.service.assistant.ScreenAssistant
 import com.friday.ai.service.links.LinkOpener
 import com.friday.ai.service.links.QuickLinkStore
 import com.friday.ai.service.mail.MailAssistant
@@ -25,8 +27,8 @@ import kotlinx.coroutines.withContext
  * Friday for the rest of the turn. One implementation means one behaviour.
  */
 // One collaborator per kind of command, plus the two that hold a pending
-// "Отправить?"; grouping them would only hide that.
-@Suppress("LongParameterList")
+// "Отправить?"; grouping them would only hide that. One function per kind of outcome.
+@Suppress("LongParameterList", "TooManyFunctions")
 class CommandExecutor(
     private val router: CommandRouter,
     private val phone: PhoneActions,
@@ -46,7 +48,9 @@ class CommandExecutor(
     /** What the owner allows on a locked phone (settings). */
     private val lockLevel: suspend () -> LockPolicy.Level = { LockPolicy.Level.VOICE },
     /** Android's own unlock screen, when a command needs the phone unlocked. */
-    private val unlocker: Unlocker = Unlocker { Unlocker.Result.CANNOT_ASK }
+    private val unlocker: Unlocker = Unlocker { Unlocker.Result.CANNOT_ASK },
+    /** Reads the app in front; needs Friday to be the phone's assistant. */
+    private val screen: ScreenAssistant? = null
 ) {
 
     /** What came of a command. Most are a reply; three need the caller. */
@@ -147,6 +151,12 @@ class CommandExecutor(
         return Outcome.Reply(replies.joinToString(" ") { it.trim().let { r -> if (r.last() in ".!?…") r else "$r." } })
     }
 
+    /** With Friday's own chat in front there is nothing to look at: the app captures the screen itself, as before. */
+    private suspend fun screenOr(read: suspend (ScreenAssistant) -> String): Outcome {
+        val reader = screen?.takeIf { it.available() && !AppVisibility.foreground.value }
+        return if (reader == null) Outcome.NeedsScreen else Outcome.Reply(read(reader))
+    }
+
     private fun openLink(link: CommandResult.OpenLink, russian: Boolean): Outcome {
         val opened = opener?.open(link.url) == true
         return when {
@@ -181,7 +191,8 @@ class CommandExecutor(
                 is CommandResult.Info -> Outcome.Reply(info.run(command, russian))
                 is CommandResult.ChatMessage -> Outcome.Conversation(command.text)
                 is CommandResult.OpenLink -> openLink(command, russian)
-                is CommandResult.AnalyzeScreen -> Outcome.NeedsScreen
+                is CommandResult.AnalyzeScreen -> screenOr { it.describe(russian) }
+                is CommandResult.ReadScreen -> screenOr { it.content() ?: "The screen is empty or the app hides it." }
                 is CommandResult.AnalyzeFile -> Outcome.NeedsFile(command.fileHint)
                 is CommandResult.Sequence -> inOrder(command.steps, russian)
                 is CommandResult.Mode -> Outcome.Reply(

@@ -116,6 +116,38 @@
             </intent-filter>
         </activity>
 
+        <!-- Friday as the phone's digital assistant. Android runs the first by itself, also after
+             a reboot, and through the second hands over what is on screen when the owner asks.
+             The third is speech-to-text for other apps; Android lists no assistant without one. -->
+        <service
+            android:name=".service.assistant.FridayInteractionService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/friday_interaction" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".service.assistant.FridaySessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <service
+            android:name=".service.assistant.FridayRecognitionService"
+            android:exported="true"
+            android:label="@string/app_name">
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/friday_recognition" />
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
         <!-- A Friday NFC tag touched: toggles its mode, even with Friday closed. -->
         <activity
             android:name=".service.NfcTagActivity"

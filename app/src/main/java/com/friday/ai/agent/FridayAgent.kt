@@ -111,12 +111,12 @@ class FridayAgent(
         // Only the tools the message is about; the rest when the model asks for them.
         var kit = ToolKit.forText(said)
         val caps = capabilities()
-        val done = mutableListOf<Pair<ToolCall, Boolean>>()
+        val progress = Progress(said, caps)
         repeat(MAX_ROUNDS) { round ->
             val tools = if (round == MAX_ROUNDS - 1) null else AgentTools.definitions(kit, caps)
             val calls = turn(settings, models, conversation, tools)
             if (calls == null) {
-                learnFrom(said, done)
+                learnFrom(said, progress.done)
                 return@flow
             }
             if (kit != ToolKit.Kit.FULL && calls.any { it.function.name == ToolKit.ESCALATE }) {
@@ -128,19 +128,38 @@ class FridayAgent(
             conversation += ApiMessage(role = "assistant", content = "", toolCalls = calls)
             val own = mutableListOf<String>()
             calls.forEach { call ->
-                val blocked = unavailable(call, caps) ?: ungrounded(call, said)
-                val (result, ok) = blocked?.let { it to false } ?: carryOut(call, russian)
-                done += call to ok
-                if (blocked == null && call.function.name in SAYS_ITSELF && !result.startsWith("Error:")) own += result
+                val result = perform(call, progress, russian)
+                if (call.function.name in SAYS_ITSELF && !result.startsWith("Error:")) own += result
                 conversation += ApiMessage(role = "tool", content = result + languageNote, toolCallId = call.id)
             }
             // What was done to or for someone else is said exactly as it happened.
             if (own.size == calls.size) {
                 emit(own.joinToString(" "))
-                learnFrom(said, done)
+                learnFrom(said, progress.done)
                 return@flow
             }
         }
+    }
+
+    /** What has happened so far while answering one request. */
+    private class Progress(val said: String, val caps: FridayCapabilities?) {
+        val done = mutableListOf<Pair<ToolCall, Boolean>>()
+
+        /** Set once the screen has been read: words the owner never said are in the conversation then. */
+        var onScreen: String? = null
+    }
+
+    /** Runs [call] if it may run, and says what came of it. */
+    private suspend fun perform(call: ToolCall, progress: Progress, russian: Boolean): String {
+        val tool = call.function.name
+        val blocked = unavailable(call, progress.caps)
+            ?: ScreenGuard.blocked(tool, progress.said, screenRead = progress.onScreen != null)
+            ?: ungrounded(call, progress.said, progress.onScreen)
+        val (output, ok) = blocked?.let { it to false } ?: carryOut(call, russian)
+        progress.done += call to ok
+        if (!ok || tool != ScreenGuard.TOOL) return output
+        progress.onScreen = output
+        return ScreenGuard.wrap(output)
     }
 
     /**
@@ -225,12 +244,14 @@ class FridayAgent(
     }
 
     /** A message whose text is not what the owner just said (an earlier one, say) is not sent. */
-    private fun ungrounded(call: ToolCall, said: String): String? {
+    private fun ungrounded(call: ToolCall, said: String, onScreen: String?): String? {
         if (call.function.name !in SAYS_ITSELF || said.isBlank()) return null
         val text = runCatching {
             groqJson.parseToJsonElement(call.function.arguments).jsonObject["text"]?.jsonPrimitive?.contentOrNull
         }.getOrNull() ?: return null
-        if (MessageGrounding.isOwnWords(text, said)) return null
+        // "Отправь маме этот адрес": the words are on the screen, and the owner still confirms the message.
+        val source = if (call.function.name == "send_message") listOfNotNull(said, onScreen).joinToString(" ") else said
+        if (MessageGrounding.isOwnWords(text, source)) return null
         Log.w(TAG, "Message text not from this request; sent back to the model")
         return MessageGrounding.refusal(said)
     }

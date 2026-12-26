@@ -142,6 +142,24 @@ class FridayWakeWordService : Service() {
             }
         }
 
+        @Volatile private var listener: WakeListener? = null
+
+        /**
+         * Runs [block] with the microphone free of the wake word: two
+         * recorders at once leave one of them with silence.
+         */
+        suspend fun <T> lendMicrophone(block: suspend () -> T): T {
+            val wake = listener ?: return block()
+            wake.stop()
+            val token = wake.token
+            return try {
+                block()
+            } finally {
+                // Does nothing if a conversation or a call has taken over meanwhile.
+                wake.resume(token)
+            }
+        }
+
         fun stop(context: Context) {
             try {
                 context.stopService(Intent(context, FridayWakeWordService::class.java))
@@ -200,6 +218,7 @@ class FridayWakeWordService : Service() {
         }
         gate = SpeakerGate(SpeakerEmbedder(applicationContext))
         wake = WakeListener.create(applicationContext, scope, gate, notifier)
+        listener = wake
         transcriber = WhisperTranscriber(get(GroqApiService::class.java), cacheDir).apply {
             // Fires on the recording thread ~20x a second; the reactor only
             // stores the value and redraws on its own vsync, so no hop needed.
@@ -355,6 +374,7 @@ class FridayWakeWordService : Service() {
         links?.stop()
         calls?.stop()
         running = false
+        listener = null
         started = false
         if (::conversation.isInitialized) {
             wake.destroy()

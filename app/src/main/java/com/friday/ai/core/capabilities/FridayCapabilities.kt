@@ -78,7 +78,9 @@ data class FridayCapabilities(
 
     data class Assistant(
         /** Friday is the phone's selected digital assistant. */
-        val active: Boolean = false
+        val active: Boolean = false,
+        /** …and Android runs her as one: she hears after a reboot and can read the screen. */
+        val seesScreen: Boolean = false
     )
 
     data class Privileged(

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android lists Friday as a digital assistant only when all three services are named and present. -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="com.friday.ai.service.assistant.FridaySessionService"
+    android:recognitionService="com.friday.ai.service.assistant.FridayRecognitionService"
+    android:settingsActivity="com.friday.ai.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true" />

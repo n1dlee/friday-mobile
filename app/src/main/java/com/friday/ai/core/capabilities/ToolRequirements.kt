@@ -21,6 +21,7 @@ object ToolRequirements {
         CONTACTS("contacts access is off"),
         CALENDAR("calendar access is off"),
         LOCATION("location access is off"),
+        ASSISTANT("Friday isn't chosen as the phone's digital assistant"),
         MODES("no modes created yet");
 
         fun met(c: FridayCapabilities): Boolean = when (this) {
@@ -29,6 +30,7 @@ object ToolRequirements {
             CONTACTS -> c.permissions.contacts
             CALENDAR -> c.permissions.calendar
             LOCATION -> c.permissions.location
+            ASSISTANT -> c.assistant.seesScreen
             MODES -> c.modes.isNotEmpty()
         }
     }
@@ -48,6 +50,7 @@ object ToolRequirements {
         // New events fall back to the calendar's own editor; moving one needs to read it.
         "move_event" to Rule(setOf(Need.CALENDAR), "moving calendar events"),
         "remind_near_place" to Rule(setOf(Need.LOCATION), "reminders near places"),
+        "read_screen" to Rule(setOf(Need.ASSISTANT), "seeing what is on screen"),
         "run_mode" to Rule(setOf(Need.MODES), "the owner's modes")
     )
 

@@ -213,7 +213,8 @@ val appModule = module {
             lockLevel = {
                 com.friday.ai.command.LockPolicy.Level.of(prefs.get(com.friday.ai.command.LockPolicy.Level.PREF))
             },
-            unlocker = com.friday.ai.service.lock.LockScreen.unlocker(androidContext())
+            unlocker = com.friday.ai.service.lock.LockScreen.unlocker(androidContext()),
+            screen = get()
         )
     }
     single {
@@ -226,6 +227,8 @@ val appModule = module {
     single { AppLauncher(androidContext(), get()) }
     single { FridayMemory(get(), get(), get(), get(), get(), get()) }
     single { com.friday.ai.service.capture.ScreenCapture(androidContext()) }
+    single { com.friday.ai.service.assistant.ScreenReader(androidContext()) }
+    single { com.friday.ai.service.assistant.ScreenAssistant(get(), get(), get(), get()) }
     single { FileAnalyzer(androidContext()) }
 
     // Repository

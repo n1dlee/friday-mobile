@@ -205,7 +205,7 @@ No secrets are needed to build. Your Groq key goes into the app's Settings, not 
 - [x] Modes you create by voice ("create a sad mode: Spotify with sad songs"), with automatic undo, schedules and learned habits
 - [x] Modes triggered by NFC tags, the car's Bluetooth, the charger, home Wi-Fi
 - [x] Side button, Quick Settings tile and launcher shortcuts; a handwriting notebook for the S Pen
-- [ ] Full system assistant: screen context and a session window (VoiceInteractionService)
+- [x] Full system assistant (VoiceInteractionService): listens right after a reboot, sees the screen when asked
 - [ ] Samsung DeX: right display, desktop layout
 - [ ] Camera "what is this?", Health Connect
 

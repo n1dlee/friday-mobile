@@ -19,6 +19,7 @@ import com.friday.ai.service.FridayNotificationListener
 import com.friday.ai.service.FridayWakeWordService
 import com.friday.ai.service.PhoneLocation
 import com.friday.ai.service.VoskModelManager
+import com.friday.ai.service.assistant.ScreenReader
 import com.friday.ai.service.lock.LockScreen
 import com.friday.ai.service.mail.MailAssistant
 
@@ -59,7 +60,10 @@ class CapabilityProbe(
             voiceProfile = !prefs.get(FridayWakeWordService.PREF_VOICE_PROFILE).isNullOrBlank(),
             listening = FridayWakeWordService.running
         ),
-        assistant = FridayCapabilities.Assistant(active = isDefaultAssistant()),
+        assistant = FridayCapabilities.Assistant(
+            active = isDefaultAssistant(),
+            seesScreen = ScreenReader.available(context)
+        ),
         privileged = FridayCapabilities.Privileged(shizukuInstalled = installed(SHIZUKU_PACKAGE)),
         modes = modes()
     )
