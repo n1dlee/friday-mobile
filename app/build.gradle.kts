@@ -267,7 +267,8 @@ configurations.matching { it.name == "detekt" }.configureEach {
 val verifyReleaseKeepRules by tasks.registering {
     group = "verification"
     description = "Checks that JNI-reached and stored class names survive R8 in the release build."
-    dependsOn("minifyReleaseWithR8")
+    // Since Kotlin 2.3 the mapping file is written by Compose's task, from what R8 leaves it.
+    dependsOn("minifyReleaseWithR8", tasks.matching { it.name == "mergeReleaseComposeMapping" })
     val mapping = layout.buildDirectory.file("outputs/mapping/release/mapping.txt")
     inputs.file(mapping)
     doLast {
