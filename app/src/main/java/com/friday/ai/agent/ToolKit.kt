@@ -64,9 +64,13 @@ object ToolKit {
             )
         ),
         PLANS(
-            setOf("create_event", "move_event", "create_note", "remind_near_place"),
+            setOf(
+                "calendar_lookup", "create_event", "move_event", "cancel_event", "create_note", "notes",
+                "remind_near_place", "errands"
+            ),
             listOf(
                 "календар", "встреч", "событи", "перенес", "заметк", "запиш", "сохран",
+                "расписан", "планы", "свобод", "занят", "купить", "покупок", "schedule", "plans", "busy", "free", "buy",
                 "напомн", "напоминани", "calendar",
                 "meeting", "event", "note", "remind", "reschedule", "save"
             )
@@ -79,6 +83,7 @@ object ToolKit {
             )
         ),
         MODES(setOf("run_mode"), listOf("режим", "mode")),
+        MEMORY(setOf("remember", "forget"), listOf("запомн", "забуд", "remember", "forget")),
         SCREEN(
             setOf("read_screen"),
             listOf("экран", "скрин", "это", "эту", "эти", "здесь", "тут", "screen", "this", "here")
@@ -88,8 +93,8 @@ object ToolKit {
     /** The tool the model calls to get the phone's tools. */
     const val ESCALATE = "use_phone"
 
-    /** What any kit carries: looking things up and arithmetic. */
-    val LIGHT_TOOLS = setOf("web_search", "calculate")
+    /** What any kit carries: looking things up — on the web and in memory — and arithmetic. */
+    val LIGHT_TOOLS = setOf("web_search", "recall", "calculate")
 
     /**
      * Verbs that ask for something to be done, as stems: "включи",

@@ -66,6 +66,7 @@ object LockPolicy {
         // What the owner wrote down for themselves, and what is on their screen.
         is CommandResult.FindNotes, is CommandResult.DeleteNote,
         CommandResult.AnalyzeScreen, CommandResult.ReadScreen -> true
+        is CommandResult.Personal -> true
         // The owner's own sites: on a locked phone, only for the owner's voice.
         is CommandResult.OpenLink -> true
         is CommandResult.Sequence -> command.steps.any(::personal)

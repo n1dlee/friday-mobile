@@ -17,6 +17,10 @@ interface InteractionDao {
     @Query("SELECT * FROM interactions WHERE commandType = :type ORDER BY timestamp DESC LIMIT :limit")
     suspend fun getByType(type: String, limit: Int = 50): List<InteractionEntity>
 
+    /** What was said from [from] up to [until], oldest first. */
+    @Query("SELECT * FROM interactions WHERE timestamp >= :from AND timestamp < :until ORDER BY timestamp ASC")
+    suspend fun between(from: Long, until: Long): List<InteractionEntity>
+
     /** The session's latest [limit] exchanges, oldest first. (Was its first [limit]: a long talk lost its end.) */
     @Query(
         "SELECT * FROM (SELECT * FROM interactions WHERE sessionId = :sessionId " +

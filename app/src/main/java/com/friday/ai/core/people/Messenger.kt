@@ -58,6 +58,8 @@ class PeopleDirectory(
 
     @Volatile private var pending: Pending? = null
 
+    val asking: Boolean get() = pending != null
+
     /** Forgets a "кого именно?"; true when there was one. */
     fun drop(): Boolean = pending.also { pending = null } != null
 
@@ -130,6 +132,8 @@ class Messenger(
 
     /** Forgets an unanswered "Отправить SMS…?"; true when there was one. */
     fun dropPending(): Boolean = sms?.drop() == true
+
+    val asking: Boolean get() = sms?.asking == true
 
     private companion object {
         const val TAG = "Messenger"

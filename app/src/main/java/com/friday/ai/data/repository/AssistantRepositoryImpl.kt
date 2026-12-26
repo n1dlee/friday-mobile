@@ -46,7 +46,7 @@ class AssistantRepositoryImpl(
     ): Flow<String> {
         val apiKey = prefDao.get(PREF_API_KEY) ?: ""
         val model = catalog.model(com.friday.ai.core.GroqModels.Role.CHAT)
-        val memoryContext = memory.buildMemoryContext()
+        val memoryContext = memory.buildMemoryContext(prompt)
         val apiMessages = buildApiMessages(prompt, history, mode, memoryContext)
 
         val responseBuilder = StringBuilder()

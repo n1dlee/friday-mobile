@@ -19,6 +19,9 @@ sealed interface CommandResult {
     /** Fetches something to tell the user. */
     sealed interface Info : CommandResult
 
+    /** The owner's own life: their calendar read, what they told Friday, what they promised. */
+    sealed interface Personal : CommandResult
+
     /**
      * The owner's modes: created, run and undone by voice
      * ("создай режим грусти: …", "режим грусти", "выключи режим грусти").
@@ -134,6 +137,27 @@ sealed interface CommandResult {
 
     /** "Молоко купил": done, if there is such an errand; otherwise [said] is just conversation. */
     data class FinishErrand(val what: String, val said: String) : Planner
+
+    /** "Что у меня завтра?": from the first day to the last, both included. */
+    data class LookUpCalendar(val from: java.time.LocalDate, val until: java.time.LocalDate) : Personal
+
+    /** "Отмени встречу с врачом"; asked back before anything is deleted. */
+    data class CancelEvent(val title: String?, val day: java.time.LocalDate?) : Personal
+
+    /** "Запомни, что машина на третьем уровне". */
+    data class Remember(val text: String) : Personal
+
+    /** "Забудь про машину". */
+    data class Forget(val about: String) : Personal
+
+    /** "О чём мы говорили вчера?", "где я припарковался?": facts and past conversations. */
+    data class Recall(val about: String?, val day: java.time.LocalDate?) : Personal
+
+    /** "Что я обещал?" */
+    data object ListPromises : Personal
+
+    /** "Я перезвонил маме": done, if it was promised; otherwise [said] is just conversation. */
+    data class KeepPromise(val words: String, val said: String) : Personal
 
     /** [dayOffset] 0 = now, 1 = tomorrow, 2 = day after. */
     data class Weather(val place: String?, val dayOffset: Int = 0) : Info

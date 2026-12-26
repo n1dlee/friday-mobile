@@ -76,7 +76,7 @@ class ToolKitTest {
     @Test
     fun `the light kit is search, arithmetic and a way to ask for the rest`() {
         val names = AgentTools.definitions(ToolKit.Kit.LIGHT).map { it.function.name }.toSet()
-        assertEquals(setOf("web_search", "calculate", ToolKit.ESCALATE), names)
+        assertEquals(setOf("web_search", "recall", "calculate", ToolKit.ESCALATE), names)
         val list = kotlinx.serialization.builtins.ListSerializer(ToolDefinition.serializer())
         val light = groqJson.encodeToString(list, AgentTools.definitions(ToolKit.Kit.LIGHT))
         val full = groqJson.encodeToString(list, AgentTools.definitions)

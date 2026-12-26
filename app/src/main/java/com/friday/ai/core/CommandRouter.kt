@@ -7,6 +7,7 @@ import com.friday.ai.domain.model.CameraMode
 import com.friday.ai.domain.model.CommandResult
 import com.friday.ai.domain.model.DeviceAction
 import com.friday.ai.core.mail.MailCommands
+import com.friday.ai.core.memory.MemoryRequests
 import com.friday.ai.domain.model.MediaAction
 
 class CommandRouter(private val now: () -> java.time.LocalDateTime = java.time.LocalDateTime::now) {
@@ -223,6 +224,9 @@ class CommandRouter(private val now: () -> java.time.LocalDateTime = java.time.L
         // Before chats, which also claim "прочитай …".
         NoteRequest.parse(trimmed)?.let { return it }
         ErrandRequest.parse(trimmed)?.let { return it }
+        CalendarQuestion.parse(trimmed, now().toLocalDate())?.let { return it }
+        CalendarCancel.parse(trimmed, now().toLocalDate())?.let { return it }
+        MemoryRequests.parse(trimmed)?.let { return it }
 
         // Before notes: "запиши видео" and "запиши голос" both start with the
         // verb the note pattern claims, and were being filed as notes.

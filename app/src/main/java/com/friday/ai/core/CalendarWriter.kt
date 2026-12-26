@@ -23,13 +23,13 @@ import java.util.TimeZone
  * have to pick up the phone and tap save. Bixby just saves it. So does this,
  * when the permission is there; otherwise it falls back to the editor.
  */
+@Suppress("TooManyFunctions") // one per thing that can be done to a calendar
 class CalendarWriter(private val context: Context) {
 
     private companion object {
         const val TAG = "CalendarWriter"
         const val HOUR_MS = 60 * 60 * 1000L
         const val DAY_MS = 24 * HOUR_MS
-        const val MS_PER_SECOND = 1000L
 
         /** How far ahead "upcoming" looks; a repeating event has no end of its own to stop at. */
         const val HORIZON_MS = 60 * DAY_MS
@@ -71,6 +71,8 @@ class CalendarWriter(private val context: Context) {
     ) {
         val durationMillis: Long get() = (endMillis - startMillis).coerceAtLeast(0L)
     }
+
+    private val series by lazy { CalendarSeries(context.contentResolver) }
 
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) ==
@@ -133,7 +135,7 @@ class CalendarWriter(private val context: Context) {
         // Given an hour, an all-day event becomes an ordinary one of an hour.
         val duration = event.durationMillis.takeIf { it > 0 && !event.allDay } ?: HOUR_MS
         return try {
-            if (event.recurring) moveOccurrence(event, newStartMillis, duration)
+            if (event.recurring) series.move(event, newStartMillis, duration, TimeZone.getDefault().id)
             else moveSingle(event, newStartMillis, duration)
         } catch (e: Exception) {
             Log.e(TAG, "Reschedule failed: ${e.message}")
@@ -154,19 +156,20 @@ class CalendarWriter(private val context: Context) {
         return rows > 0
     }
 
-    /** An exception to the series. The provider takes its length as a duration, never as an end. */
-    private fun moveOccurrence(event: CalendarEvent, start: Long, duration: Long): Boolean {
-        val values = ContentValues().apply {
-            put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, event.originalStart)
-            put(CalendarContract.Events.DTSTART, start)
-            put(CalendarContract.Events.DURATION, "P${duration / MS_PER_SECOND}S")
-            put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
-            put(CalendarContract.Events.ALL_DAY, 0)
+    /** Deletes [event]; of a repeating event only this occurrence. */
+    fun cancel(event: CalendarEvent): Boolean {
+        if (!hasPermission()) return false
+        return try {
+            if (event.recurring) {
+                series.cancel(event)
+            } else {
+                val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id)
+                context.contentResolver.delete(uri, null, null) > 0
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Delete failed: ${e.message}")
+            false
         }
-        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_EXCEPTION_URI, event.id)
-        val moved = context.contentResolver.insert(uri, values) != null
-        Log.i(TAG, "Moved one occurrence of event ${event.id}: $moved")
-        return moved
     }
 
     /**

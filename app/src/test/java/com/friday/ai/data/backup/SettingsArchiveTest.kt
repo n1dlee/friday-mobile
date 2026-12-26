@@ -236,6 +236,9 @@ private class FakeBackupDao : BackupDao() {
     override suspend fun schedules() = emptyList<com.friday.ai.data.local.entity.ModeScheduleEntity>()
     override suspend fun events() = emptyList<com.friday.ai.data.local.entity.ModeEventEntity>()
 
+    override suspend fun promises() = emptyList<com.friday.ai.data.local.entity.PromiseEntity>()
+    override suspend fun clearPromises() = Unit
+    override suspend fun insertPromises(rows: List<com.friday.ai.data.local.entity.PromiseEntity>) = Unit
     override suspend fun notes() = notesTable.toList()
     override suspend fun clearNotes() = notesTable.clear()
     override suspend fun insertNotes(rows: List<NoteEntity>) { notesTable += rows }

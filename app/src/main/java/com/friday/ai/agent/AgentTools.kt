@@ -85,6 +85,7 @@ object AgentTools {
     private const val MINUTES_PER_HOUR = 60
     private const val MAX_TIMER_SECONDS = HOURS_PER_DAY * MINUTES_PER_HOUR * 60
     private const val MAX_PERCENT = 100
+    private const val MAX_LOOKUP_DAYS = 92L
 
     val definitions: List<ToolDefinition> = listOf(
         tool("set_alarm", "Set an alarm on the phone's Clock app.") {
@@ -125,6 +126,14 @@ object AgentTools {
             string("to", "who, as the user said it")
             string("text", "the reply", required = true)
         },
+        tool("calendar_lookup", "What is in the user's calendar: 'когда встреча с врачом?', 'am I free on Thursday?'.") {
+            string("from", "first day, YYYY-MM-DD", required = true)
+            string("until", "last day, YYYY-MM-DD; omit for one day; to find when something is, look 60 days ahead")
+        },
+        tool("cancel_event", "Delete a calendar event. Friday asks the user to confirm first.") {
+            string("title", "words from its title")
+            string("day", "YYYY-MM-DD, if the user named it")
+        },
         tool("create_event", "Add a calendar event.") {
             string("title", "what it is", required = true)
             string("start", ISO_LOCAL, required = true)
@@ -135,6 +144,24 @@ object AgentTools {
         },
         tool("create_note", "Save a note.") {
             string("text", "the note", required = true)
+        },
+        tool("notes", "Read the user's saved notes.") {
+            string("about", "what the note is about; omit for all")
+        },
+        tool("errands", "The list of things to buy or pick up.") {},
+        tool("remember", "Keep something the user explicitly asks you to remember, in their words.") {
+            string("text", "what to remember", required = true)
+        },
+        tool("forget", "Remove what was remembered about something, when the user asks.") {
+            string("about", "the subject", required = true)
+        },
+        tool(
+            "recall",
+            "Search what the user told you before and past conversations: where they parked, what was discussed on a day. " +
+                "Use it before saying you don't know something about the user."
+        ) {
+            string("about", "the subject, in a few words the user would have used; omit when only a day is asked about")
+            string("day", "YYYY-MM-DD, to see what was said that day")
         },
         tool("remind_near_place", "Remind the user of an errand when they are near a fitting place (shop, pharmacy).") {
             string("what", "the errand, e.g. 'купить молоко'", required = true)
@@ -254,6 +281,7 @@ object AgentTools {
      * rather than trusted: a wrong one goes back as [Call.Invalid] so the
      * model can fix it, instead of setting an alarm for hour 31.
      */
+    @Suppress("LongMethod") // a line per tool, nothing more
     fun interpret(name: String, args: JsonObject, now: LocalDateTime): Call = try {
         val a = Args(args)
         when (name) {
@@ -271,6 +299,13 @@ object AgentTools {
                 CommandResult.PlayMedia(a.string("query"), a.choice("kind", mediaKinds), a.optString("app"))
             )
             "create_event" -> command(CommandResult.CreateEvent(a.string("title"), a.dateTime("start").toString()))
+            "calendar_lookup" -> lookUp(a)
+            "cancel_event" -> command(CommandResult.CancelEvent(a.optString("title"), a.optDate("day")))
+            "notes" -> command(CommandResult.FindNotes(a.optString("about")))
+            "errands" -> command(CommandResult.ListErrands)
+            "remember" -> command(CommandResult.Remember(a.string("text")))
+            "forget" -> command(CommandResult.Forget(a.string("about")))
+            "recall" -> recall(a)
             "move_event" -> command(CommandResult.RescheduleEvent(a.optString("title"), a.dateTime("start").toString()))
             "create_note" -> command(CommandResult.CreateNote(a.string("text")))
             "read_messages" -> command(CommandResult.ReadMessages(a.optString("from")))
@@ -374,6 +409,20 @@ object AgentTools {
         val ringsOn = AlarmRequest.nextOccurrence(time, now).toLocalDate()
         val date = a.optDate("date")?.takeIf { it != ringsOn }
         return command(CommandResult.SetAlarm(hour, minute, a.optString("label"), date))
+    }
+
+    private fun lookUp(a: Args): Call {
+        val from = a.optDate("from") ?: throw IllegalArgumentException("'from' is required")
+        val until = a.optDate("until") ?: from
+        require(!until.isBefore(from)) { "'until' is before 'from'" }
+        return command(CommandResult.LookUpCalendar(from, minOf(until, from.plusDays(MAX_LOOKUP_DAYS))))
+    }
+
+    private fun recall(a: Args): Call {
+        val about = a.optString("about")
+        val day = a.optDate("day")
+        require(about != null || day != null) { "give 'about' or 'day'" }
+        return command(CommandResult.Recall(about, day))
     }
 
     private fun mail(a: Args): MailCommands.Request = when (a.string("action")) {

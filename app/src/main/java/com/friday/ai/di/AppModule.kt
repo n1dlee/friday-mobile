@@ -60,6 +60,9 @@ val appModule = module {
     single { get<FridayDatabase>().sessionSummaryDao() }
     single { get<FridayDatabase>().errandDao() }
     single { get<FridayDatabase>().noteDao() }
+    single { get<FridayDatabase>().promiseDao() }
+    single { com.friday.ai.service.PromiseKeeper(get()) }
+    single { com.friday.ai.command.PersonalActions(get(), get(), get()) }
     single {
         val copies = kotlinx.coroutines.CoroutineScope(
             kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
@@ -214,7 +217,9 @@ val appModule = module {
                 com.friday.ai.command.LockPolicy.Level.of(prefs.get(com.friday.ai.command.LockPolicy.Level.PREF))
             },
             unlocker = com.friday.ai.service.lock.LockScreen.unlocker(androidContext()),
-            screen = get()
+            screen = get(),
+            personal = get(),
+            promises = get()
         )
     }
     single {
@@ -225,7 +230,7 @@ val appModule = module {
     single { com.friday.ai.service.ModelCatalog(get(), get()) }
     single { SessionSummarizer(get(), get(), get(), get(), get()) }
     single { AppLauncher(androidContext(), get()) }
-    single { FridayMemory(get(), get(), get(), get(), get(), get()) }
+    single { FridayMemory(get(), get(), get(), get(), get(), get(), promises = get()) }
     single { com.friday.ai.service.capture.ScreenCapture(androidContext()) }
     single { com.friday.ai.service.assistant.ScreenReader(androidContext()) }
     single { com.friday.ai.service.assistant.ScreenAssistant(get(), get(), get(), get()) }

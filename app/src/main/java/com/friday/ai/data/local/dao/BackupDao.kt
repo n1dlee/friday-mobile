@@ -13,6 +13,7 @@ import com.friday.ai.data.local.entity.ModeEntity
 import com.friday.ai.data.local.entity.ModeEventEntity
 import com.friday.ai.data.local.entity.ModeScheduleEntity
 import com.friday.ai.data.local.entity.NoteEntity
+import com.friday.ai.data.local.entity.PromiseEntity
 import com.friday.ai.data.local.entity.SessionSummaryEntity
 import com.friday.ai.data.local.entity.UserPreferenceEntity
 
@@ -58,6 +59,9 @@ abstract class BackupDao {
     @Query("SELECT * FROM notes")
     abstract suspend fun notes(): List<NoteEntity>
 
+    @Query("SELECT * FROM promises")
+    abstract suspend fun promises(): List<PromiseEntity>
+
     @Transaction
     @Suppress("LongParameterList") // one list per table, all replaced together
     open suspend fun replaceAll(
@@ -70,10 +74,11 @@ abstract class BackupDao {
         modes: List<ModeEntity>,
         schedules: List<ModeScheduleEntity> = emptyList(),
         events: List<ModeEventEntity> = emptyList(),
-        notes: List<NoteEntity> = emptyList()
+        notes: List<NoteEntity> = emptyList(),
+        promises: List<PromiseEntity> = emptyList()
     ) {
         clearPreferences(); clearMemories(); clearErrands(); clearChat(); clearInteractions(); clearSummaries()
-        clearModes(); clearSchedules(); clearEvents(); clearNotes()
+        clearModes(); clearSchedules(); clearEvents(); clearNotes(); clearPromises()
         insertPreferences(preferences)
         insertMemories(memories)
         insertErrands(errands)
@@ -84,6 +89,7 @@ abstract class BackupDao {
         insertSchedules(schedules)
         insertEvents(events)
         insertNotes(notes)
+        insertPromises(promises)
     }
 
     @Query("DELETE FROM user_preferences") protected abstract suspend fun clearPreferences()
@@ -96,6 +102,7 @@ abstract class BackupDao {
     @Query("DELETE FROM mode_schedules") protected abstract suspend fun clearSchedules()
     @Query("DELETE FROM mode_events") protected abstract suspend fun clearEvents()
     @Query("DELETE FROM notes") protected abstract suspend fun clearNotes()
+    @Query("DELETE FROM promises") protected abstract suspend fun clearPromises()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     protected abstract suspend fun insertPreferences(rows: List<UserPreferenceEntity>)
@@ -126,4 +133,7 @@ abstract class BackupDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     protected abstract suspend fun insertNotes(rows: List<NoteEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    protected abstract suspend fun insertPromises(rows: List<PromiseEntity>)
 }

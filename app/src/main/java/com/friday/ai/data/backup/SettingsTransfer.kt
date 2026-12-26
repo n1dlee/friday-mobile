@@ -53,7 +53,8 @@ class SettingsTransfer(
             modes = backup.modes(),
             schedules = backup.schedules(),
             events = backup.events(),
-            notes = backup.notes()
+            notes = backup.notes(),
+            promises = backup.promises()
         )
         return withContext(Dispatchers.Default) { archive.seal(content, passphrase) }
     }
@@ -91,7 +92,8 @@ class SettingsTransfer(
             modes = content.modes,
             schedules = content.schedules,
             events = content.events,
-            notes = content.notes
+            notes = content.notes,
+            promises = content.promises
         )
     }
 

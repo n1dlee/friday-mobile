@@ -199,6 +199,22 @@ object Migrations {
         }
     }
 
+    /** v12: what the owner promised, and to whom. */
+    val MIGRATION_11_12 = object : Migration(11, 12) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `promises` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`who` TEXT, " +
+                    "`what` TEXT NOT NULL, " +
+                    "`dueAt` INTEGER, " +
+                    "`createdAt` INTEGER NOT NULL, " +
+                    "`done` INTEGER NOT NULL, " +
+                    "`remindedAt` INTEGER NOT NULL)"
+            )
+        }
+    }
+
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -209,6 +225,7 @@ object Migrations {
         MIGRATION_7_8,
         MIGRATION_8_9,
         MIGRATION_9_10,
-        MIGRATION_10_11
+        MIGRATION_10_11,
+        MIGRATION_11_12
     )
 }

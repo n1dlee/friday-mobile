@@ -4,9 +4,11 @@ import android.util.Log
 import com.friday.ai.agent.LearnedCommands
 import com.friday.ai.core.CommandRouter
 import com.friday.ai.core.apps.AppVisibility
+import com.friday.ai.core.mail.Confirmation
 import com.friday.ai.core.modes.ModeEngine
 import java.time.LocalDateTime
 import com.friday.ai.domain.model.CommandResult
+import com.friday.ai.service.PromiseKeeper
 import com.friday.ai.service.assistant.ScreenAssistant
 import com.friday.ai.service.links.LinkOpener
 import com.friday.ai.service.links.QuickLinkStore
@@ -50,7 +52,9 @@ class CommandExecutor(
     /** Android's own unlock screen, when a command needs the phone unlocked. */
     private val unlocker: Unlocker = Unlocker { Unlocker.Result.CANNOT_ASK },
     /** Reads the app in front; needs Friday to be the phone's assistant. */
-    private val screen: ScreenAssistant? = null
+    private val screen: ScreenAssistant? = null,
+    private val personal: PersonalActions? = null,
+    private val promises: PromiseKeeper? = null
 ) {
 
     /** What came of a command. Most are a reply; three need the caller. */
@@ -111,17 +115,25 @@ class CommandExecutor(
      * An answer to a pending "Отправить?", or null if [text] is not one. Must
      * be asked before [route]: "нет" to a draft is not a request.
      */
-    suspend fun answerPending(text: String, russian: Boolean): String? =
-        modes?.answerPending(text, russian)
+    suspend fun answerPending(text: String, russian: Boolean): String? {
+        val answer = modes?.answerPending(text, russian)
+            ?: personal?.answerPending(text, russian)
             ?: mail.answerPending(text, russian)
             ?: messages?.answerPending(text, russian)
             ?: phone.answerPending(text, russian)
+        val sent = answer != null && Confirmation.classify(text) != Confirmation.Answer.NO
+        promises?.answered(sent, stillAsking = phone.asking)
+        return answer
+    }
 
     /**
      * The answer to a question that would send something was not heard:
      * nothing is sent on a later "да". True when such a question was waiting.
      */
-    fun dropPending(): Boolean = phone.dropPending()
+    fun dropPending(): Boolean {
+        personal?.dropPending()
+        return phone.dropPending()
+    }
 
     /** After an answer to [answerPending]: keep listening, the owner has more to say. */
     fun awaitsMore(): Boolean = messages?.takeFollowUp() == true
@@ -178,16 +190,24 @@ class CommandExecutor(
         return refusal?.let { Outcome.Reply(it) } ?: carryOut(command, russian)
     }
 
+    @Suppress("CyclomaticComplexMethod") // a branch per kind of command, nothing more
     private suspend fun carryOut(command: CommandResult, russian: Boolean): Outcome = try {
         // Every action here may touch a content provider, a system service
         // or the network.
         withContext(io) {
             when (command) {
-                is CommandResult.Phone -> Outcome.Reply(phone.run(command, russian))
+                is CommandResult.Phone -> Outcome.Reply(phone.run(command, russian)).also {
+                    // A message may hold a promise; it counts once the message is on its way.
+                    promises?.dictated(command, awaitingYes = phone.asking)
+                }
                 // "Купил новый телефон" matches no errand: then it was just something to talk about.
                 is CommandResult.FinishErrand -> planner.finishErrand(command, russian)?.let { Outcome.Reply(it) }
                     ?: Outcome.Conversation(command.said)
                 is CommandResult.Planner -> Outcome.Reply(planner.run(command, russian))
+                is CommandResult.KeepPromise -> personal?.keepPromise(command, russian)?.let { Outcome.Reply(it) }
+                    ?: Outcome.Conversation(command.said)
+                is CommandResult.Personal ->
+                    Outcome.Reply(personal?.run(command, russian) ?: if (russian) "Недоступно." else "Not available.")
                 is CommandResult.Info -> Outcome.Reply(info.run(command, russian))
                 is CommandResult.ChatMessage -> Outcome.Conversation(command.text)
                 is CommandResult.OpenLink -> openLink(command, russian)

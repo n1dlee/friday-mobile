@@ -4,6 +4,9 @@ import android.util.Log
 import com.friday.ai.data.local.dao.InteractionDao
 import com.friday.ai.core.CorrectionDetector
 import com.friday.ai.core.FactFilter
+import com.friday.ai.core.SpokenWhen
+import com.friday.ai.core.WordMatch
+import com.friday.ai.core.memory.MemoryPicker
 import com.friday.ai.data.local.dao.MemoryDao
 import com.friday.ai.data.local.dao.UserPreferenceDao
 import com.friday.ai.data.local.entity.InteractionEntity
@@ -12,6 +15,10 @@ import com.friday.ai.data.local.entity.UserPreferenceEntity
 import com.friday.ai.data.remote.GroqApiService
 import com.friday.ai.data.remote.LazuriApiService
 import com.friday.ai.data.remote.dto.ApiMessage
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,13 +35,15 @@ import kotlinx.coroutines.withContext
  * All Lazuri calls are best-effort — network failures never affect local
  * behavior.
  */
+@Suppress("LongParameterList") // each a store or a service it writes to; grouping them would only hide that
 class FridayMemory(
     private val memoryDao: MemoryDao,
     private val interactionDao: InteractionDao,
     private val groqApi: GroqApiService,
     private val prefDao: UserPreferenceDao,
     private val lazuriApi: LazuriApiService,
-    private val catalog: ModelCatalog
+    private val catalog: ModelCatalog,
+    private val promises: PromiseKeeper? = null
 ) {
 
     companion object {
@@ -54,6 +63,16 @@ class FridayMemory(
         // "what I said 5 minutes ago" carries over). After this much silence,
         // the next wake word starts a fresh session.
         private const val SESSION_TIMEOUT_MS = 60 * 60 * 1000L
+
+        /** The category of what the owner asked to be remembered. */
+        private const val TOLD = "told"
+
+        /** Rows looked through for a match: more than a person tells an assistant in a year. */
+        private const val ALL = 1_000
+        private const val RECALLED_FACTS = 6
+        private const val RECALLED_TALKS = 8
+        private const val RECALLED_CHARS = 220
+        private const val PROMISES_IN_CONTEXT = 5
 
         object Category {
             const val PREFERENCE = "preference"
@@ -179,6 +198,7 @@ Rules:
     fun extractMemoriesInBackground(userInput: String, assistantResponse: String) {
         syncScope.launch {
             try {
+                promises?.told(userInput)
                 extractAndSaveMemories(userInput, assistantResponse)
             } catch (e: Exception) {
                 Log.w(TAG, "Background memory extraction failed: ${e.message}")
@@ -213,7 +233,9 @@ Rules:
                     .forEach { line ->
                         val parts = line.split("|", limit = 3)
                         if (parts.size == 3) {
-                            val (category, key, value) = parts.map { it.trim().lowercase() }
+                            val (category, key) = parts.map { it.trim().lowercase() }
+                            // As it was said: names and places lose something in lower case.
+                            val value = parts.last().trim()
                             if (FactFilter.isStorable(key, value)) {
                                 saveOrUpdate(category, key, value, "conversation")
                             } else {
@@ -244,18 +266,65 @@ Rules:
         pushFactToLazuri(category, key, value)
     }
 
-    suspend fun buildMemoryContext(): String = withContext(Dispatchers.IO) {
-        val memories = memoryDao.getRecent(30)
-        if (memories.isEmpty()) return@withContext ""
+    /** What the owner asked to be remembered, kept word for word. */
+    suspend fun remember(text: String) = withContext(Dispatchers.IO) {
+        // A key of its own: a new parking place doesn't overwrite the old note, it is simply newer.
+        saveOrUpdate(TOLD, "told_" + System.currentTimeMillis(), text, "owner")
+    }
 
-        buildString {
+    /** Facts that hold every word of [subject]. */
+    suspend fun about(subject: String): List<MemoryEntity> = withContext(Dispatchers.IO) {
+        memoryDao.getRecent(ALL).filter { WordMatch.score(subject, it.key.replace('_', ' ') + " " + it.value) == 1.0 }
+    }
+
+    /**
+     * Facts and past exchanges about [subject], or everything said on [day],
+     * as lines with their dates; null when there is nothing.
+     */
+    suspend fun recall(subject: String?, day: LocalDate?): String? = withContext(Dispatchers.IO) {
+        val zone = ZoneId.systemDefault()
+        val said = if (day != null) {
+            interactionDao.between(
+                day.atStartOfDay(zone).toInstant().toEpochMilli(),
+                day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            )
+        } else {
+            interactionDao.getRecent(ALL)
+        }
+        val facts = subject?.let { MemoryPicker.about(it, memoryDao.getRecent(ALL)) }.orEmpty().take(RECALLED_FACTS)
+        val talks = if (subject == null) said.takeLast(RECALLED_TALKS)
+        else WordMatch.best(subject, said) { it.userInput + " " + it.assistantResponse }.take(RECALLED_TALKS)
+        val now = LocalDateTime.now()
+        val stamp = { at: Long -> SpokenWhen.stamp(LocalDateTime.ofInstant(Instant.ofEpochMilli(at), zone), now) }
+        val lines = facts.map { "[${stamp(it.updatedAt)}] ${it.value}" } + talks.map {
+            "[${stamp(it.timestamp)}] user: ${it.userInput.take(RECALLED_CHARS)} — Friday: " +
+                it.assistantResponse.take(RECALLED_CHARS)
+        }
+        lines.takeIf { it.isNotEmpty() }?.joinToString("\n")
+    }
+
+    /** What goes with a [question]: chosen by it, not by age alone ([MemoryPicker]). */
+    suspend fun buildMemoryContext(question: String = ""): String = withContext(Dispatchers.IO) {
+        val memories = MemoryPicker.pick(question, memoryDao.getRecent(ALL))
+        facts(memories) + openPromises()
+    }
+
+    private suspend fun openPromises(): String {
+        val keeper = promises ?: return ""
+        val open = keeper.open().take(PROMISES_IN_CONTEXT).ifEmpty { return "" }
+        return "\n--- What the user promised and hasn't done yet ---\n" +
+            open.joinToString("") { "- " + keeper.describe(it, russian = false) + "\n" }
+    }
+
+    private fun facts(memories: List<MemoryEntity>): String {
+        if (memories.isEmpty()) return ""
+        return buildString {
             appendLine("\n--- User Memory (things you know about this user) ---")
             val grouped = memories.groupBy { it.category }
             grouped.forEach { (category, items) ->
                 appendLine("[$category]")
-                items.forEach { m ->
-                    appendLine("- ${m.key}: ${m.value}")
-                }
+                // A key made up to keep notes apart says nothing to the model.
+                items.forEach { m -> appendLine(if (m.category == TOLD) "- ${m.value}" else "- ${m.key}: ${m.value}") }
             }
             appendLine("--- End of Memory ---")
             if (memories.any { it.category == "correction" }) {

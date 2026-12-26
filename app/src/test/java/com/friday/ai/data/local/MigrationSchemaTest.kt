@@ -142,6 +142,13 @@ class MigrationSchemaTest {
     }
 
     @Test
+    fun `promises migration matches the generated schema`() {
+        val expected = columnsOf(createSqlFor("promises"))
+        val actual = columnsOf(migrationCreateFor("promises"))
+        assertEquals("MIGRATION_11_12 would be rejected by Room at open time", expected, actual)
+    }
+
+    @Test
     fun `there is a migration for every version step`() {
         val version = latestSchema().getJSONObject("database").getInt("version")
         for (from in 1 until version) {

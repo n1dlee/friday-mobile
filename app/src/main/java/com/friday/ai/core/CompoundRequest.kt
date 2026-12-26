@@ -48,7 +48,7 @@ object CompoundRequest {
         CommandResult.ChatMessage::class, CommandResult.SendMessage::class, CommandResult.PlayMedia::class,
         CommandResult.Mail::class, CommandResult.ReplyMessage::class,
         CommandResult.CreateNote::class, CommandResult.CreateErrand::class, CommandResult.CreateEvent::class,
-        CommandResult.FinishErrand::class,
+        CommandResult.FinishErrand::class, CommandResult.KeepPromise::class, CommandResult.Remember::class,
         CommandResult.WebSearch::class, CommandResult.LookUp::class, CommandResult.FindNearby::class
     )
 

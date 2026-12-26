@@ -60,7 +60,7 @@ class SpokenAnswer(
         val sessionId = session.id()
         val history = memory.getSessionHistory(sessionId, limit = HISTORY_TURNS)
         val messages = buildList {
-            val system = prompts.build(AssistantMode.DEFAULT, memory.buildMemoryContext(), withTools = true) +
+            val system = prompts.build(AssistantMode.DEFAULT, memory.buildMemoryContext(userText), withTools = true) +
                 VOICE_RULE
             add(ApiMessage(role = "system", content = system))
             history.forEachIndexed { i, turn ->

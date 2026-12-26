@@ -48,6 +48,8 @@ object ToolRequirements {
         "call" to Rule(setOf(Need.CONTACTS), "calling people by name"),
         "send_message" to Rule(setOf(Need.CONTACTS), "messaging people by name"),
         // New events fall back to the calendar's own editor; moving one needs to read it.
+        "calendar_lookup" to Rule(setOf(Need.CALENDAR), "reading the calendar"),
+        "cancel_event" to Rule(setOf(Need.CALENDAR), "deleting calendar events"),
         "move_event" to Rule(setOf(Need.CALENDAR), "moving calendar events"),
         "remind_near_place" to Rule(setOf(Need.LOCATION), "reminders near places"),
         "read_screen" to Rule(setOf(Need.ASSISTANT), "seeing what is on screen"),

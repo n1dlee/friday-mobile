@@ -20,7 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ScreenGuardTest {
+class ForeignWordsTest {
 
     private val commands = mockk<CommandExecutor>()
     private val sent = mutableListOf<List<ApiMessage>>()
@@ -65,9 +65,10 @@ class ScreenGuardTest {
 
     @Test
     fun `before the screen is read nothing changes`() {
-        assertNull(ScreenGuard.blocked("call", "переведи это", screenRead = false))
-        assertNotNull(ScreenGuard.blocked("send_message", "что тут написано", screenRead = true))
-        assertNull(ScreenGuard.blocked("create_note", "сохрани этот адрес", screenRead = true))
-        assertNull(ScreenGuard.blocked("web_search", "что это такое", screenRead = true))
+        assertNull(ForeignWords.blocked("call", "переведи это", heardOthers = false))
+        assertNotNull(ForeignWords.blocked("send_message", "что тут написано", heardOthers = true))
+        assertNull(ForeignWords.blocked("create_note", "сохрани этот адрес", heardOthers = true))
+        assertNotNull(ForeignWords.blocked("remember", "кто такой Тесла", heardOthers = true))
+        assertNull(ForeignWords.blocked("web_search", "что это такое", heardOthers = true))
     }
 }

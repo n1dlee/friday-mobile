@@ -145,21 +145,21 @@ class FridayAgent(
     private class Progress(val said: String, val caps: FridayCapabilities?) {
         val done = mutableListOf<Pair<ToolCall, Boolean>>()
 
-        /** Set once the screen has been read: words the owner never said are in the conversation then. */
-        var onScreen: String? = null
+        /** What tools brought in that others wrote; null while there is nothing of the kind. */
+        var foreign: String? = null
     }
 
     /** Runs [call] if it may run, and says what came of it. */
     private suspend fun perform(call: ToolCall, progress: Progress, russian: Boolean): String {
         val tool = call.function.name
         val blocked = unavailable(call, progress.caps)
-            ?: ScreenGuard.blocked(tool, progress.said, screenRead = progress.onScreen != null)
-            ?: ungrounded(call, progress.said, progress.onScreen)
+            ?: ForeignWords.blocked(tool, progress.said, heardOthers = progress.foreign != null)
+            ?: ungrounded(call, progress.said, progress.foreign)
         val (output, ok) = blocked?.let { it to false } ?: carryOut(call, russian)
         progress.done += call to ok
-        if (!ok || tool != ScreenGuard.TOOL) return output
-        progress.onScreen = output
-        return ScreenGuard.wrap(output)
+        if (!ok || tool !in ForeignWords.SOURCES) return output
+        progress.foreign = listOfNotNull(progress.foreign, output).joinToString("\n")
+        return ForeignWords.wrap(tool, output)
     }
 
     /**
@@ -244,13 +244,13 @@ class FridayAgent(
     }
 
     /** A message whose text is not what the owner just said (an earlier one, say) is not sent. */
-    private fun ungrounded(call: ToolCall, said: String, onScreen: String?): String? {
+    private fun ungrounded(call: ToolCall, said: String, foreign: String?): String? {
         if (call.function.name !in SAYS_ITSELF || said.isBlank()) return null
         val text = runCatching {
             groqJson.parseToJsonElement(call.function.arguments).jsonObject["text"]?.jsonPrimitive?.contentOrNull
         }.getOrNull() ?: return null
-        // "Отправь маме этот адрес": the words are on the screen, and the owner still confirms the message.
-        val source = if (call.function.name == "send_message") listOfNotNull(said, onScreen).joinToString(" ") else said
+        // "Отправь маме этот адрес": the words are on the screen, and the owner still sees the message first.
+        val source = if (call.function.name == "send_message") listOfNotNull(said, foreign).joinToString(" ") else said
         if (MessageGrounding.isOwnWords(text, source)) return null
         Log.w(TAG, "Message text not from this request; sent back to the model")
         return MessageGrounding.refusal(said)

@@ -8,6 +8,7 @@ import com.friday.ai.data.local.entity.ModeEntity
 import com.friday.ai.data.local.entity.ModeEventEntity
 import com.friday.ai.data.local.entity.ModeScheduleEntity
 import com.friday.ai.data.local.entity.NoteEntity
+import com.friday.ai.data.local.entity.PromiseEntity
 import com.friday.ai.data.local.entity.SessionSummaryEntity
 import com.friday.ai.data.local.entity.UserPreferenceEntity
 import kotlinx.serialization.Serializable
@@ -65,7 +66,9 @@ class SettingsArchive(
         val schedules: List<ModeScheduleEntity> = emptyList(),
         val events: List<ModeEventEntity> = emptyList(),
         /** Added in 0.19. */
-        val notes: List<NoteEntity> = emptyList()
+        val notes: List<NoteEntity> = emptyList(),
+        /** Added in 0.21. */
+        val promises: List<PromiseEntity> = emptyList()
     )
 
     /** Why a file could not be opened, each with its own message for the owner. */
