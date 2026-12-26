@@ -23,13 +23,16 @@ import kotlinx.coroutines.CancellationException
  * Each sentence goes to the speaker the moment it is complete, so Friday
  * starts talking while the rest of the answer is still being generated.
  */
+@Suppress("LongParameterList") // what an answer is made with and spoken through
 class SpokenAnswer(
     private val agent: FridayAgent,
     private val prompts: SystemPromptBuilder,
     private val memory: FridayMemory,
     private val session: VoiceSession,
     private val speaker: EdgeTtsSpeaker,
-    private val overlay: FridayOverlayManager
+    private val overlay: FridayOverlayManager,
+    /** A model on the phone is ready to answer without a network. */
+    private val worksOffline: () -> Boolean = { false }
 ) {
 
     sealed interface Result {
@@ -56,11 +59,13 @@ class SpokenAnswer(
                 "detail or the request genuinely requires a list/steps. Respond in the same language the user speaks."
     }
 
+    fun worksOffline(): Boolean = worksOffline.invoke()
+
     suspend fun answer(userText: String): Result {
         val sessionId = session.id()
         val history = memory.getSessionHistory(sessionId, limit = HISTORY_TURNS)
         val messages = buildList {
-            val system = prompts.build(AssistantMode.DEFAULT, memory.buildMemoryContext(), withTools = true) +
+            val system = prompts.build(AssistantMode.DEFAULT, memory.buildMemoryContext(userText), withTools = true) +
                 VOICE_RULE
             add(ApiMessage(role = "system", content = system))
             history.forEachIndexed { i, turn ->

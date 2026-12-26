@@ -27,6 +27,9 @@ fun FridayNavGraph(activity: MainActivity) {
     NavHost(navController = navController, startDestination = "chat") {
         composable("chat") {
             val viewModel: ChatViewModel = koinViewModel()
+            // Once, on the first start: everything Android wants allowed, in one place.
+            val access: com.friday.ai.ui.access.AccessViewModel = koinViewModel()
+            LaunchedEffect(Unit) { if (access.takeFirstRun()) navController.navigate("access") }
             val screenCapture: ScreenCapture = koinInject()
             val fileAnalyzer: FileAnalyzer = koinInject()
 
@@ -72,8 +75,16 @@ fun FridayNavGraph(activity: MainActivity) {
                 onNavigateBack = { navController.popBackStack() },
                 onOpenDashboard = { navController.navigate("lazuri_dashboard") },
                 onOpenDiagnostics = { navController.navigate("diagnostics") },
-                onOpenModes = { navController.navigate("modes") }
+                onOpenModes = { navController.navigate("modes") },
+                onOpenNotes = { navController.navigate("notes") },
+                onOpenAccess = { navController.navigate("access") }
             )
+        }
+        composable("notes") {
+            com.friday.ai.ui.notes.NotesScreen(onNavigateBack = { navController.popBackStack() })
+        }
+        composable("access") {
+            com.friday.ai.ui.access.AccessScreen(onNavigateBack = { navController.popBackStack() })
         }
         composable("notebook") {
             com.friday.ai.ui.notebook.NotebookScreen(

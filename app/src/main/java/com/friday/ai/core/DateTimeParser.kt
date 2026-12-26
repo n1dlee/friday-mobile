@@ -72,9 +72,13 @@ object DateTimeParser {
     )
 
     private val RELATIVE_UNITS = Regex(
-        """(?:через|in)\s+(\d+)\s*(минут\w*|мин|час\w*|дн\w*|день|недел\w*|minutes?|mins?|hours?|days?|weeks?)""",
+        """(?:через|in)\s+(?:(\d+|an?)\s*)?""" +
+            """(минут\w*|мин|час\w*|дн\w*|день|недел\w*|minutes?|mins?|hours?|days?|weeks?)""",
         RegexOption.IGNORE_CASE
     )
+
+    private val HALF_HOUR = Regex("""через\s+пол-?\s?часа|in\s+half\s+an\s+hour""")
+    private const val HALF_HOUR_MINUTES = 30L
 
     private val EXPLICIT_TIME = Regex(
         """(?:в|at|к)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(утра|дня|вечера|ночи|am|pm)?""",
@@ -110,8 +114,10 @@ object DateTimeParser {
         parse(text, LocalDateTime.now(zone))
 
     private fun relativeOffset(text: String, now: LocalDateTime): LocalDateTime? {
+        if (HALF_HOUR.containsMatchIn(text)) return now.plusMinutes(HALF_HOUR_MINUTES)
         val m = RELATIVE_UNITS.find(text) ?: return null
-        val amount = m.groupValues[1].toLongOrNull() ?: return null
+        // "Через час", "in an hour": one, though no number is said.
+        val amount = m.groupValues[1].toLongOrNull() ?: 1L
         val unit = m.groupValues[2]
         return when {
             unit.startsWith("мин") || unit.startsWith("min") -> now.plusMinutes(amount)

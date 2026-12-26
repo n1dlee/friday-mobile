@@ -9,6 +9,7 @@ import android.util.Log
 import com.friday.ai.core.ContactMatcher
 import com.friday.ai.core.ContactsReader
 import com.friday.ai.core.DeviceContext
+import com.friday.ai.core.mail.Confirmation
 import com.friday.ai.data.local.dao.UserPreferenceDao
 import com.friday.ai.data.local.entity.UserPreferenceEntity
 
@@ -57,6 +58,8 @@ class PeopleDirectory(
     private class Pending(val candidates: List<Person>, val at: Long, val then: suspend (Person) -> String)
 
     @Volatile private var pending: Pending? = null
+
+    val asking: Boolean get() = pending != null
 
     /** Forgets a "кого именно?"; true when there was one. */
     fun drop(): Boolean = pending.also { pending = null } != null
@@ -116,20 +119,63 @@ class PeopleDirectory(
  * Nothing goes out unseen — a wrong guess costs a tap, not a message to the
  * wrong person.
  */
+@Suppress("LongParameterList") // a collaborator each; grouping them would only hide that
 class Messenger(
     private val context: Context,
     private val people: PeopleDirectory,
     private val device: DeviceContext,
     private val prefDao: UserPreferenceDao,
     /** Sends an SMS itself after a spoken yes; without it (or its permission) the SMS app is opened. */
-    private val sms: SmsConfirmation? = null
+    private val sms: SmsConfirmation? = null,
+    /** Presses "Send" in WhatsApp or Telegram after a spoken yes; without it the owner taps it. */
+    private val sender: ChatSender? = null,
+    private val clock: () -> Long = System::currentTimeMillis
 ) {
 
+    /** A message lying ready in a messenger's chat, waiting for "да". */
+    private class Ready(
+        val name: String,
+        val text: String,
+        val channel: Channel,
+        val packageName: String,
+        val typed: Boolean,
+        val at: Long
+    )
+
+    @Volatile private var ready: Ready? = null
+
     /** The yes or no to "Отправить SMS…?", carried out; null when nothing was asked. */
-    suspend fun answerPending(text: String, russian: Boolean): String? = sms?.answer(text, russian)
+    suspend fun answerPending(text: String, russian: Boolean): String? =
+        sms?.answer(text, russian) ?: answerReady(text, russian)
+
+    private suspend fun answerReady(text: String, russian: Boolean): String? {
+        val r = ready ?: return null
+        ready = null
+        if (clock() - r.at > SmsConfirmation.TTL_MS) return null
+        val app = r.channel.label
+        return when (Confirmation.classify(text)) {
+            Confirmation.Answer.OTHER -> null
+            Confirmation.Answer.NO -> if (russian) "Не отправляю." else "Not sending it."
+            Confirmation.Answer.YES -> when (sender?.send(r.packageName, r.name, r.text, r.typed)) {
+                ChatSender.Result.SENT ->
+                    if (russian) "Отправила «${r.name}» в $app." else "Sent to ${r.name} on $app."
+                ChatSender.Result.NOT_CONFIRMED ->
+                    if (russian) "Нажала «Отправить», но не вижу, что ушло, — проверьте в $app."
+                    else "I tapped Send but can't see that it went — check $app."
+                else ->
+                    if (russian) "Не вижу чата с «${r.name}» — ничего не отправила. Нажмите «Отправить» сами."
+                    else "I can't see the chat with ${r.name}, so I sent nothing. Tap Send yourself."
+            }
+        }
+    }
 
     /** Forgets an unanswered "Отправить SMS…?"; true when there was one. */
-    fun dropPending(): Boolean = sms?.drop() == true
+    fun dropPending(): Boolean {
+        val wasReady = ready.also { ready = null } != null
+        return sms?.drop() == true || wasReady
+    }
+
+    val asking: Boolean get() = sms?.asking == true || ready != null
 
     private companion object {
         const val TAG = "Messenger"
@@ -169,11 +215,23 @@ class Messenger(
             return direct.ask(person.name, choice.number.e164 ?: choice.number.raw, text, russian)
         }
         return try {
-            reply(person, choice, text, pasted = open(choice, text), russian)
+            val pasted = open(choice, text)
+            askToSend(person, choice, text, pasted, russian) ?: reply(person, choice, text, pasted, russian)
         } catch (e: Exception) {
             Log.e(TAG, "Could not open ${choice.channel}: ${e.message}")
             if (russian) "Не смогла открыть ${choice.channel.label}" else "Couldn't open ${choice.channel.label}"
         }
+    }
+
+    /** With Pilot on, the last tap is Friday's too — after the owner's yes. Null when it can't be. */
+    private fun askToSend(
+        person: Person, choice: ChannelChooser.Choice, text: String?, pasted: Boolean, russian: Boolean
+    ): String? {
+        val app = installed(choice.channel).takeIf { choice.channel != Channel.SMS && sender?.available() == true }
+        if (app == null || text == null) return null
+        ready = Ready(person.name, text, choice.channel, app, typed = pasted, at = clock())
+        return if (russian) "Отправить «${person.name}» в ${choice.channel.label}: «$text»? Да или нет."
+        else "Send to ${person.name} on ${choice.channel.label}: \"$text\"? Yes or no."
     }
 
     private suspend fun choose(person: Person, requested: Channel?): ChannelChooser.Choice? {

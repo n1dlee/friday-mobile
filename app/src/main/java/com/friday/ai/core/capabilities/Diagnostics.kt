@@ -36,7 +36,16 @@ object Diagnostics {
     /** What tapping "fix" does; the screen maps each to the right system action. */
     enum class Fix {
         MICROPHONE, POST_NOTIFICATIONS, OVERLAY, NOTIFICATION_ACCESS, BATTERY,
-        CONTACTS, PHONE, CALENDAR, LOCATION, DND_ACCESS, WRITE_SETTINGS, NEARBY_DEVICES,
+        CONTACTS, PHONE, SMS, CALENDAR, LOCATION, BACKGROUND_LOCATION, DND_ACCESS, WRITE_SETTINGS, NEARBY_DEVICES,
+
+        /** Showing over the lock screen. */
+        FULL_SCREEN,
+
+        /** Pilot's switch in Accessibility settings. */
+        PILOT,
+
+        /** Android taking permissions back from an app that isn't opened. */
+        KEEP_PERMISSIONS,
 
         /** The phone's default digital assistant, which the side button calls. */
         ASSISTANT,
@@ -152,6 +161,15 @@ object Diagnostics {
             "location", "Геопозиция", "Разрешена",
             "Запрещена: нет погоды «здесь» и напоминаний у магазинов", Fix.LOCATION
         ).row(Group.PHONE, c.permissions.location),
+        Check(
+            "background_location", "Геопозиция всегда", "Разрешена",
+            "Только с открытой Пятницей: напоминания у магазина не сработают в кармане",
+            Fix.BACKGROUND_LOCATION, optional = true
+        ).row(Group.PHONE, c.permissions.backgroundLocation),
+        Check(
+            "sms", "Отправка SMS", "Разрешена: SMS уходит после вашего «да»",
+            "Запрещена: SMS только открывается с готовым текстом", Fix.SMS, optional = true
+        ).row(Group.PHONE, c.permissions.sms),
         Check(
             "dnd_access", "Доступ к «Не беспокоить»", "Есть",
             "Нет: «не беспокоить» и беззвучный режим только открывают настройку", Fix.DND_ACCESS

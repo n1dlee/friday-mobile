@@ -86,6 +86,8 @@ fun SettingsScreen(
     onOpenDashboard: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenModes: () -> Unit = {},
+    onOpenNotes: () -> Unit = {},
+    onOpenAccess: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel()
 ) {
     val snackbarHost = remember { SnackbarHostState() }
@@ -119,6 +121,7 @@ fun SettingsScreen(
             ) {
                 Spacer(Modifier.height(4.dp))
                 IntelligencePanel(viewModel)
+                LocalModelPanel()
                 VoicePanel(viewModel, say)
                 CalibrationPanel(viewModel)
                 VoiceProfilePanel(viewModel)
@@ -135,6 +138,18 @@ fun SettingsScreen(
                         Text("Открыть режимы")
                     }
                 }
+                HudPanel("Доступы") {
+                    HudNote("Всё, что Android просит разрешить, — одним списком и один раз.")
+                    HudOutlinedButton(onClick = onOpenAccess, modifier = Modifier.fillMaxWidth()) {
+                        Text("Открыть доступы")
+                    }
+                }
+                HudPanel("Заметки") {
+                    HudNote("«Запиши: …», «какие у меня заметки?», «найди заметку про отпуск». Хранятся на телефоне.")
+                    HudOutlinedButton(onClick = onOpenNotes, modifier = Modifier.fillMaxWidth()) {
+                        Text("Открыть заметки")
+                    }
+                }
                 HudPanel("Память", index = 10) {
                     HudNote("Карта того, что Пятница знает о вас: факты и разговоры, из которых они взялись.")
                     HudOutlinedButton(onClick = onOpenDashboard, modifier = Modifier.fillMaxWidth()) {
@@ -142,6 +157,7 @@ fun SettingsScreen(
                     }
                 }
                 HudPanel("Перенос на другой телефон", index = 11) { TransferSection() }
+                InitiativePanel()
                 LocationPanel()
                 QuickLinksPanel()
                 LockPanel()

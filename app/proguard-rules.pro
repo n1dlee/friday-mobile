@@ -33,6 +33,10 @@
 # JNA's desktop-only helpers reference AWT, which Android doesn't have.
 -dontwarn java.awt.**
 
+# ── LiteRT-LM (Gemma on the phone) ───────────────────────────────────────────
+# Its native code creates messages, tool calls and callbacks by name.
+-keep class com.google.ai.edge.litertlm.** { *; }
+
 # ── libphonenumber ───────────────────────────────────────────────────────────
 # Region metadata is loaded as resources next to its classes; kept whole so a
 # renamed package can't turn every number into "unknown country".

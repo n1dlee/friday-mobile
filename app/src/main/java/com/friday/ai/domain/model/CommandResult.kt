@@ -19,6 +19,9 @@ sealed interface CommandResult {
     /** Fetches something to tell the user. */
     sealed interface Info : CommandResult
 
+    /** The owner's own life: their calendar read, what they told Friday, what they promised. */
+    sealed interface Personal : CommandResult
+
     /**
      * The owner's modes: created, run and undone by voice
      * ("создай режим грусти: …", "режим грусти", "выключи режим грусти").
@@ -64,6 +67,9 @@ sealed interface CommandResult {
     }
 
     data class OpenApp(val appName: String, val packageHint: String?) : Phone
+
+    /** Something to do inside an app, by its own buttons: "поставь лайк последнему посту в инстаграме". */
+    data class UseApp(val task: String, val app: String?) : Phone
     data class CloseApp(val appName: String, val packageHint: String?) : Phone
     /** [via] is an app the user named ("по ватсапу"), or SMS for "по телефону" — the ordinary line. */
     data class PhoneCall(val target: String, val via: com.friday.ai.core.people.Channel? = null) : Phone
@@ -123,6 +129,42 @@ sealed interface CommandResult {
     data class CreateErrand(val what: String) : Planner
     data class CreateNote(val text: String) : Planner
 
+    /** "Какие у меня заметки", "найди заметку про отпуск"; no [query] = all of them. */
+    data class FindNotes(val query: String?) : Planner
+
+    /** "Удали последнюю заметку" (no [query]), "удали заметку про отпуск". */
+    data class DeleteNote(val query: String?) : Planner
+
+    /** "Что мне нужно купить?" */
+    data object ListErrands : Planner
+
+    /** "Молоко купил": done, if there is such an errand; otherwise [said] is just conversation. */
+    data class FinishErrand(val what: String, val said: String) : Planner
+
+    /** "Что у меня завтра?": from the first day to the last, both included. */
+    data class LookUpCalendar(val from: java.time.LocalDate, val until: java.time.LocalDate) : Personal
+
+    /** "Отмени встречу с врачом"; asked back before anything is deleted. */
+    data class CancelEvent(val title: String?, val day: java.time.LocalDate?) : Personal
+
+    /** "Запомни, что машина на третьем уровне". */
+    data class Remember(val text: String) : Personal
+
+    /** "Забудь про машину". */
+    data class Forget(val about: String) : Personal
+
+    /** "О чём мы говорили вчера?", "где я припарковался?": facts and past conversations. */
+    data class Recall(val about: String?, val day: java.time.LocalDate?) : Personal
+
+    /** "Не напоминай об этом": about what Friday has just brought up herself. */
+    data class StopReminding(val said: String) : Personal
+
+    /** "Что я обещал?" */
+    data object ListPromises : Personal
+
+    /** "Я перезвонил маме": done, if it was promised; otherwise [said] is just conversation. */
+    data class KeepPromise(val words: String, val said: String) : Personal
+
     /** [dayOffset] 0 = now, 1 = tomorrow, 2 = day after. */
     data class Weather(val place: String?, val dayOffset: Int = 0) : Info
 
@@ -144,7 +186,11 @@ sealed interface CommandResult {
     /** Several commands said in one sentence, carried out in order. */
     data class Sequence(val steps: List<CommandResult>) : CommandResult
 
+    /** "Что на экране?": described aloud. */
     data object AnalyzeScreen : CommandResult
+
+    /** The screen's content, asked for by the model to work with ("переведи это"). */
+    data object ReadScreen : CommandResult
     data class AnalyzeFile(val fileHint: String?) : CommandResult
     data class ChatMessage(val text: String) : CommandResult
 

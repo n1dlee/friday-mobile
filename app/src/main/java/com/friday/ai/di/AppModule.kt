@@ -59,6 +59,23 @@ val appModule = module {
     single { get<FridayDatabase>().notificationDao() }
     single { get<FridayDatabase>().sessionSummaryDao() }
     single { get<FridayDatabase>().errandDao() }
+    single { get<FridayDatabase>().noteDao() }
+    single { get<FridayDatabase>().promiseDao() }
+    single { com.friday.ai.service.PromiseKeeper(get()) }
+    single {
+        com.friday.ai.command.PersonalActions(
+            get(), get(), get(), muteLast = { get<com.friday.ai.service.proactive.ProactiveEngine>().muteLast()?.title }
+        )
+    }
+    single { com.friday.ai.service.proactive.ProactiveLog(get()) }
+    single { com.friday.ai.service.proactive.FactFinder(androidContext(), get(), get(), get(), get(), get()) }
+    single { com.friday.ai.service.proactive.ProactiveEngine(androidContext(), get(), get(), get(), get()) }
+    single {
+        val copies = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
+        )
+        com.friday.ai.service.NoteStore(get(), copy = { get<FridayMemory>().copyNote(it) }, scope = copies)
+    }
     // Moving to another phone: everything in one passphrase-encrypted file.
     single {
         com.friday.ai.data.backup.SettingsTransfer(
@@ -107,7 +124,8 @@ val appModule = module {
             androidContext(), get(), get(), get(),
             sms = com.friday.ai.core.people.SmsConfirmation(
                 com.friday.ai.service.messages.AndroidSms(androidContext())
-            )
+            ),
+            sender = get<com.friday.ai.service.pilot.PilotShortcuts>()
         )
     }
     single { com.friday.ai.core.MediaSearch(androidContext(), get(), get(), get()) }
@@ -126,7 +144,8 @@ val appModule = module {
     }
     single {
         com.friday.ai.command.PhoneActions(
-            get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), people = get()
+            get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), people = get(), pilot = get(),
+            shortcuts = get()
         )
     }
     single {
@@ -135,6 +154,8 @@ val appModule = module {
         })
     }
     single { com.friday.ai.service.WebResearch(get(), get(), get()) }
+    single { com.friday.ai.service.local.LocalModelStore(androidContext()) }
+    single<com.friday.ai.data.remote.ChatEngine> { com.friday.ai.service.local.GemmaEngine(androidContext(), get()) }
     single { com.friday.ai.command.InfoActions(get(), get(), get(), get(), get()) }
     single {
         val writes = kotlinx.coroutines.CoroutineScope(
@@ -206,19 +227,33 @@ val appModule = module {
             lockLevel = {
                 com.friday.ai.command.LockPolicy.Level.of(prefs.get(com.friday.ai.command.LockPolicy.Level.PREF))
             },
-            unlocker = com.friday.ai.service.lock.LockScreen.unlocker(androidContext())
+            unlocker = com.friday.ai.service.lock.LockScreen.unlocker(androidContext()),
+            screen = get(),
+            personal = get(),
+            promises = get()
         )
     }
     single {
         val device = get<com.friday.ai.core.DeviceContext>()
-        com.friday.ai.agent.FridayAgent(get(), get(), learned = get(), capabilities = { device.refresh() })
+        com.friday.ai.agent.FridayAgent(
+            get(), get(), learned = get(), capabilities = { device.refresh() },
+            local = get(), offline = { com.friday.ai.core.Network.offline(androidContext()) }
+        )
     }
     single { ProactiveBriefService(androidContext(), get(), get(), get()) }
     single { com.friday.ai.service.ModelCatalog(get(), get()) }
     single { SessionSummarizer(get(), get(), get(), get(), get()) }
     single { AppLauncher(androidContext(), get()) }
-    single { FridayMemory(get(), get(), get(), get(), get(), get()) }
+    single { FridayMemory(get(), get(), get(), get(), get(), get(), promises = get()) }
     single { com.friday.ai.service.capture.ScreenCapture(androidContext()) }
+    single { com.friday.ai.service.assistant.ScreenReader(androidContext()) }
+    single { com.friday.ai.service.pilot.PilotShortcuts(androidContext()) }
+    single {
+        com.friday.ai.service.pilot.PilotAssistant(
+            androidContext(), com.friday.ai.service.pilot.PilotMindGroq(get(), get(), get())
+        )
+    }
+    single { com.friday.ai.service.assistant.ScreenAssistant(get(), get(), get(), get()) }
     single { FileAnalyzer(androidContext()) }
 
     // Repository
@@ -254,10 +289,14 @@ val appModule = module {
     }
     viewModel { com.friday.ai.ui.diagnostics.DiagnosticsViewModel(get()) }
     viewModel { com.friday.ai.ui.modes.ModesViewModel(get(), get(), get()) }
+    viewModel { com.friday.ai.ui.notes.NotesViewModel(get()) }
+    viewModel { com.friday.ai.ui.access.AccessViewModel(get(), get()) }
     single { com.friday.ai.ui.notebook.NotebookInbox() }
     viewModel { com.friday.ai.ui.settings.TransferViewModel(androidContext(), get(), get(), get()) }
     viewModel { com.friday.ai.ui.settings.LocationViewModel(get()) }
     viewModel { com.friday.ai.ui.settings.LockLevelViewModel(get()) }
+    viewModel { com.friday.ai.ui.settings.InitiativeViewModel(get()) }
+    viewModel { com.friday.ai.ui.settings.LocalModelViewModel(get()) }
     viewModel { com.friday.ai.ui.settings.QuickLinksViewModel(get()) }
     viewModel {
         LazuriDashboardViewModel(

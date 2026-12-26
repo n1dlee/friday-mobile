@@ -17,7 +17,11 @@ import com.friday.ai.data.repository.AssistantRepositoryImpl
 import com.friday.ai.service.FridayMemory
 import com.friday.ai.service.FridayNotificationListener
 import com.friday.ai.service.FridayWakeWordService
+import com.friday.ai.service.PhoneLocation
 import com.friday.ai.service.VoskModelManager
+import com.friday.ai.service.assistant.ScreenReader
+import com.friday.ai.service.lock.LockScreen
+import com.friday.ai.service.pilot.PilotService
 import com.friday.ai.service.mail.MailAssistant
 
 /**
@@ -57,7 +61,10 @@ class CapabilityProbe(
             voiceProfile = !prefs.get(FridayWakeWordService.PREF_VOICE_PROFILE).isNullOrBlank(),
             listening = FridayWakeWordService.running
         ),
-        assistant = FridayCapabilities.Assistant(active = isDefaultAssistant()),
+        assistant = FridayCapabilities.Assistant(
+            active = isDefaultAssistant(),
+            seesScreen = ScreenReader.available(context)
+        ),
         privileged = FridayCapabilities.Privileged(shizukuInstalled = installed(SHIZUKU_PACKAGE)),
         modes = modes()
     )
@@ -95,9 +102,22 @@ class CapabilityProbe(
                 .isNotificationPolicyAccessGranted,
             writeSettings = Settings.System.canWrite(context),
             nearbyDevices = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                granted(Manifest.permission.BLUETOOTH_CONNECT)
+                granted(Manifest.permission.BLUETOOTH_CONNECT),
+            sms = granted(Manifest.permission.SEND_SMS),
+            backgroundLocation = PhoneLocation.allowedInBackground(context),
+            fullScreen = LockScreen.fullScreenAllowed(context),
+            keptPermissions = Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+                context.packageManager.isAutoRevokeWhitelisted,
+            pilot = PilotService.running != null,
+            advancedProtection = advancedProtection()
         )
     }
+
+    /** Android 16+; asked by name, as this SDK doesn't know the class yet. False when it can't be told. */
+    private fun advancedProtection(): Boolean = runCatching {
+        val manager = context.getSystemService("advanced_protection") ?: return false
+        manager.javaClass.getMethod("isAdvancedProtectionEnabled").invoke(manager) == true
+    }.getOrDefault(false)
 
     /** A pen digitiser reports itself as a stylus input source; a manufacturer name proves nothing. */
     private fun hasStylus(): Boolean {

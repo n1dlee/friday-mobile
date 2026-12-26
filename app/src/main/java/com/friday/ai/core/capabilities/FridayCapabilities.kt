@@ -52,7 +52,18 @@ data class FridayCapabilities(
         /** "Modify system settings": brightness. */
         val writeSettings: Boolean = false,
         /** "Nearby devices" (Bluetooth names); always true below Android 12, where it isn't a permission. */
-        val nearbyDevices: Boolean = false
+        val nearbyDevices: Boolean = false,
+        val sms: Boolean = false,
+        /** "Allow all the time"; without it errands are only noticed with Friday open. */
+        val backgroundLocation: Boolean = false,
+        /** Full-screen notifications: the panel and the unlock screen on a locked phone. */
+        val fullScreen: Boolean = false,
+        /** Android won't take the permissions back when Friday's screen isn't opened for months. */
+        val keptPermissions: Boolean = false,
+        /** Pilot is switched on in Accessibility settings. */
+        val pilot: Boolean = false,
+        /** Android's Advanced Protection is on: it allows no app like Pilot, whatever the owner chooses. */
+        val advancedProtection: Boolean = false
     )
 
     data class Integrations(
@@ -71,7 +82,9 @@ data class FridayCapabilities(
 
     data class Assistant(
         /** Friday is the phone's selected digital assistant. */
-        val active: Boolean = false
+        val active: Boolean = false,
+        /** …and Android runs her as one: she hears after a reboot and can read the screen. */
+        val seesScreen: Boolean = false
     )
 
     data class Privileged(

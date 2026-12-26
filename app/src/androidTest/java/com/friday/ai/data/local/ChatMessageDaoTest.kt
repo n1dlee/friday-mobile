@@ -58,9 +58,9 @@ class ChatMessageDaoTest {
 
     @Test
     fun messagesOrderedByTimestamp() = runTest {
-        dao.insert(ChatMessageEntity("2", "Second", "USER", 2000L))
-        dao.insert(ChatMessageEntity("1", "First", "USER", 1000L))
-        dao.insert(ChatMessageEntity("3", "Third", "ASSISTANT", 3000L))
+        dao.insert(ChatMessageEntity("2", "Second", "USER", timestamp = 2000L))
+        dao.insert(ChatMessageEntity("1", "First", "USER", timestamp = 1000L))
+        dao.insert(ChatMessageEntity("3", "Third", "ASSISTANT", timestamp = 3000L))
 
         val messages = dao.observeAll().first()
 
@@ -71,8 +71,8 @@ class ChatMessageDaoTest {
 
     @Test
     fun deleteAllClearsTable() = runTest {
-        dao.insert(ChatMessageEntity("1", "Test", "USER", 1000L))
-        dao.insert(ChatMessageEntity("2", "Test2", "ASSISTANT", 2000L))
+        dao.insert(ChatMessageEntity("1", "Test", "USER", timestamp = 1000L))
+        dao.insert(ChatMessageEntity("2", "Test2", "ASSISTANT", timestamp = 2000L))
 
         dao.deleteAll()
         val messages = dao.observeAll().first()
@@ -84,16 +84,16 @@ class ChatMessageDaoTest {
     fun countReturnsCorrectNumber() = runTest {
         assertEquals(0, dao.count())
 
-        dao.insert(ChatMessageEntity("1", "A", "USER", 1000L))
-        dao.insert(ChatMessageEntity("2", "B", "ASSISTANT", 2000L))
+        dao.insert(ChatMessageEntity("1", "A", "USER", timestamp = 1000L))
+        dao.insert(ChatMessageEntity("2", "B", "ASSISTANT", timestamp = 2000L))
 
         assertEquals(2, dao.count())
     }
 
     @Test
     fun insertWithSameIdReplacesMessage() = runTest {
-        dao.insert(ChatMessageEntity("1", "Original", "USER", 1000L))
-        dao.insert(ChatMessageEntity("1", "Updated", "USER", 1000L))
+        dao.insert(ChatMessageEntity("1", "Original", "USER", timestamp = 1000L))
+        dao.insert(ChatMessageEntity("1", "Updated", "USER", timestamp = 1000L))
 
         val messages = dao.observeAll().first()
 

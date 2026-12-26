@@ -4,12 +4,14 @@ import android.util.Log
 import com.friday.ai.command.CommandExecutor
 import com.friday.ai.core.capabilities.FridayCapabilities
 import com.friday.ai.core.capabilities.ToolRequirements
+import com.friday.ai.data.remote.ChatEngine
 import com.friday.ai.data.remote.ChatEvent
 import com.friday.ai.data.remote.GroqApiException
 import com.friday.ai.data.remote.GroqApiService
 import com.friday.ai.data.remote.dto.ApiMessage
 import com.friday.ai.data.remote.dto.ToolCall
 import com.friday.ai.data.remote.groqJson
+import java.io.IOException
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +32,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * полвосьмого", "поставь будильник и напиши маме, что опоздаю" or "сколько
  * будет 17 на 23" are carried out, and the reply is written from the results.
  */
+@Suppress("LongParameterList") // the models, the hands and what each needs to know; grouping them would only hide that
 class FridayAgent(
     private val groq: GroqApiService,
     private val commands: CommandExecutor,
@@ -37,7 +40,10 @@ class FridayAgent(
     /** Where a phrase the model worked out is kept, to be carried out directly next time. */
     private val learned: LearnedCommands? = null,
     /** A fresh snapshot of what works right now; null means nothing is held back. */
-    private val capabilities: suspend () -> FridayCapabilities? = { null }
+    private val capabilities: suspend () -> FridayCapabilities? = { null },
+    /** A model on the phone, used with no internet and when every Groq model is at its limit. */
+    private val local: ChatEngine? = null,
+    private val offline: () -> Boolean = { false }
 ) {
 
     internal companion object {
@@ -57,7 +63,7 @@ class FridayAgent(
          * user's language and say exactly what happened ("кого именно?",
          * "готово — нажмите «Отправить»"), so nothing is lost by not retelling.
          */
-        private val SAYS_ITSELF = setOf("send_message", "call", "reply_message")
+        private val SAYS_ITSELF = setOf("send_message", "call", "reply_message", "use_app")
 
         /**
          * Model turns per answer. Two cover "do it, then say so"; the rest are
@@ -85,6 +91,9 @@ class FridayAgent(
      * [backup], which has its own allowance.
      */
     private class Models(var current: String, private val backup: String?) {
+        /** Set once this answer has moved to the phone's own model; it stays there to the end. */
+        var onPhone = false
+
         fun fallBack(): Boolean {
             if (backup == null || backup == current) return false
             current = backup
@@ -106,17 +115,17 @@ class FridayAgent(
     fun reply(settings: Settings, messages: List<ApiMessage>, russian: Boolean): Flow<String> = flow {
         val conversation = messages.toMutableList()
         val models = Models(settings.model, settings.backupModel)
+        models.onPhone = local?.ready() == true && offline()
         val said = messages.lastOrNull { it.role == "user" }?.content.orEmpty()
         val languageNote = languageNote(said)
         // Only the tools the message is about; the rest when the model asks for them.
         var kit = ToolKit.forText(said)
         val caps = capabilities()
-        val done = mutableListOf<Pair<ToolCall, Boolean>>()
+        val progress = Progress(said, caps)
         repeat(MAX_ROUNDS) { round ->
-            val tools = if (round == MAX_ROUNDS - 1) null else AgentTools.definitions(kit, caps)
-            val calls = turn(settings, models, conversation, tools)
+            val calls = turn(settings, models, conversation, kit.takeIf { round < MAX_ROUNDS - 1 }, caps)
             if (calls == null) {
-                learnFrom(said, done)
+                learnFrom(said, progress.done)
                 return@flow
             }
             if (kit != ToolKit.Kit.FULL && calls.any { it.function.name == ToolKit.ESCALATE }) {
@@ -128,19 +137,38 @@ class FridayAgent(
             conversation += ApiMessage(role = "assistant", content = "", toolCalls = calls)
             val own = mutableListOf<String>()
             calls.forEach { call ->
-                val blocked = unavailable(call, caps) ?: ungrounded(call, said)
-                val (result, ok) = blocked?.let { it to false } ?: carryOut(call, russian)
-                done += call to ok
-                if (blocked == null && call.function.name in SAYS_ITSELF && !result.startsWith("Error:")) own += result
+                val result = perform(call, progress, russian)
+                if (call.function.name in SAYS_ITSELF && !result.startsWith("Error:")) own += result
                 conversation += ApiMessage(role = "tool", content = result + languageNote, toolCallId = call.id)
             }
             // What was done to or for someone else is said exactly as it happened.
             if (own.size == calls.size) {
                 emit(own.joinToString(" "))
-                learnFrom(said, done)
+                learnFrom(said, progress.done)
                 return@flow
             }
         }
+    }
+
+    /** What has happened so far while answering one request. */
+    private class Progress(val said: String, val caps: FridayCapabilities?) {
+        val done = mutableListOf<Pair<ToolCall, Boolean>>()
+
+        /** What tools brought in that others wrote; null while there is nothing of the kind. */
+        var foreign: String? = null
+    }
+
+    /** Runs [call] if it may run, and says what came of it. */
+    private suspend fun perform(call: ToolCall, progress: Progress, russian: Boolean): String {
+        val tool = call.function.name
+        val blocked = unavailable(call, progress.caps)
+            ?: ForeignWords.blocked(tool, progress.said, heardOthers = progress.foreign != null)
+            ?: ungrounded(call, progress.said, progress.foreign)
+        val (output, ok) = blocked?.let { it to false } ?: carryOut(call, russian)
+        progress.done += call to ok
+        if (!ok || tool !in ForeignWords.SOURCES) return output
+        progress.foreign = listOfNotNull(progress.foreign, output).joinToString("\n")
+        return ForeignWords.wrap(tool, output)
     }
 
     /**
@@ -156,11 +184,13 @@ class FridayAgent(
      * One model turn: its words are passed on as they come. Returns the
      * tools it asked for, or null when it simply answered.
      */
+    @Suppress("ThrowsCount") // each a failure nothing here can mend
     private suspend fun FlowCollector<String>.turn(
         settings: Settings,
         models: Models,
         conversation: List<ApiMessage>,
-        tools: List<com.friday.ai.data.remote.dto.ToolDefinition>?
+        kit: ToolKit.Kit?,
+        caps: FridayCapabilities?
     ): List<ToolCall>? {
         var retries = TOOL_FORMAT_RETRIES
         var waited = false
@@ -168,7 +198,7 @@ class FridayAgent(
             var calls: List<ToolCall>? = null
             var spoke = false
             try {
-                groq.streamChat(settings.apiKey, conversation.toList(), models.current, settings.maxTokens, tools)
+                events(settings, models, conversation, kit, caps)
                     .collect { event ->
                         when (event) {
                             is ChatEvent.Text -> {
@@ -190,11 +220,38 @@ class FridayAgent(
                         delay(wait + WAIT_MARGIN_MS)
                     }
                     e.rateLimited && models.fallBack() -> Log.w(TAG, "Rate limited, switching to ${models.current}")
+                    e.rateLimited && moveToPhone(models) -> Log.w(TAG, "Rate limited, thinking on the phone")
                     e.toolUseFailed && retries-- > 0 -> Log.w(TAG, "Malformed tool call, retrying: ${e.message}")
                     else -> throw e
                 }
+            } catch (e: IOException) {
+                // The connection went away before a word was said: the phone can still answer.
+                if (spoke || !moveToPhone(models)) throw e
+                Log.w(TAG, "Groq can't be reached, thinking on the phone")
             }
         }
+    }
+
+    private fun moveToPhone(models: Models): Boolean {
+        if (models.onPhone || local?.ready() != true) return false
+        models.onPhone = true
+        return true
+    }
+
+    /** One request to whichever model is answering; [kit] null offers no tools. */
+    private fun events(
+        settings: Settings,
+        models: Models,
+        conversation: List<ApiMessage>,
+        kit: ToolKit.Kit?,
+        caps: FridayCapabilities?
+    ): Flow<ChatEvent> {
+        val phone = local.takeIf { models.onPhone }
+            ?: return groq.streamChat(
+                settings.apiKey, conversation.toList(), models.current, settings.maxTokens,
+                kit?.let { AgentTools.definitions(it, caps) }
+            )
+        return phone.streamChat(LocalRequest.messages(conversation), kit?.let { LocalRequest.tools(it, caps) })
     }
 
     /**
@@ -225,12 +282,14 @@ class FridayAgent(
     }
 
     /** A message whose text is not what the owner just said (an earlier one, say) is not sent. */
-    private fun ungrounded(call: ToolCall, said: String): String? {
+    private fun ungrounded(call: ToolCall, said: String, foreign: String?): String? {
         if (call.function.name !in SAYS_ITSELF || said.isBlank()) return null
         val text = runCatching {
             groqJson.parseToJsonElement(call.function.arguments).jsonObject["text"]?.jsonPrimitive?.contentOrNull
         }.getOrNull() ?: return null
-        if (MessageGrounding.isOwnWords(text, said)) return null
+        // "Отправь маме этот адрес": the words are on the screen, and the owner still sees the message first.
+        val source = if (call.function.name == "send_message") listOfNotNull(said, foreign).joinToString(" ") else said
+        if (MessageGrounding.isOwnWords(text, source)) return null
         Log.w(TAG, "Message text not from this request; sent back to the model")
         return MessageGrounding.refusal(said)
     }

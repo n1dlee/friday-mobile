@@ -91,6 +91,9 @@ class MessageAssistant(
         }
     }
 
+    /** A reply is waiting for a yes. */
+    val asking: Boolean get() = pending != null
+
     /** Whether the last answer to [answerPending] expects the owner to say more (a reply, a name). */
     fun takeFollowUp(): Boolean = followUp.also { followUp = false }
 

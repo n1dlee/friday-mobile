@@ -51,8 +51,8 @@ android {
         applicationId = "com.friday.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.18.0"
+        versionCode = 29
+        versionName = "0.24.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -82,6 +82,8 @@ android {
 
     buildTypes {
         debug {
+            // The emulator is x86_64; only debug builds carry its libraries.
+            ndk { abiFilters += "x86_64" }
             signingConfig = ownerSigned ?: signingConfigs.getByName("debug")
         }
         release {
@@ -97,10 +99,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     buildFeatures {
@@ -141,11 +139,18 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+}
+
 dependencies {
     // Speaker verification. ONNX Runtime rather than TFLite: the wespeaker
     // model ships as ONNX, and converting it would add a step that could only
     // introduce error.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+
+    // Gemma on the phone itself, for when there is no internet (LocalModelStore, GemmaEngine).
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
 
     // Gmail. Play services authorisation identifies the app by package name
     // and signing certificate, so no client secret ships inside the APK.
@@ -183,9 +188,9 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     // Room DB
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
 
     // Networking: Retrofit + OkHttp
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
@@ -193,7 +198,7 @@ dependencies {
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
     // Kotlin Serialization
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("com.jakewharton.retrofit:retrofit2-kotlinx-serialization-converter:1.0.0")
 
     // Koin DI
@@ -201,7 +206,7 @@ dependencies {
     implementation("io.insert-koin:koin-androidx-compose:4.0.0")
 
     // Coroutines
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     // Vosk offline speech recognition (silent wake word detection)
     implementation("com.alphacephei:vosk-android:0.3.47")
@@ -212,9 +217,9 @@ dependencies {
     // Real JSONObject on the JVM test classpath — the android.jar one is a stub.
     testImplementation("org.json:json:20240303")
     testImplementation("io.mockk:mockk:1.13.13")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation("app.cash.turbine:turbine:1.2.0")
-    testImplementation("androidx.room:room-testing:2.6.1")
+    testImplementation("androidx.room:room-testing:2.8.5")
     // Renders Compose screens on the JVM (native graphics) for visual checks without a device.
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
@@ -224,7 +229,8 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    androidTestImplementation("androidx.room:room-testing:2.6.1")
+    androidTestImplementation("androidx.room:room-testing:2.8.5")
+    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
 }
 
 // Static analysis. Run with `./gradlew detekt`; the report lands in
@@ -261,7 +267,8 @@ configurations.matching { it.name == "detekt" }.configureEach {
 val verifyReleaseKeepRules by tasks.registering {
     group = "verification"
     description = "Checks that JNI-reached and stored class names survive R8 in the release build."
-    dependsOn("minifyReleaseWithR8")
+    // Since Kotlin 2.3 the mapping file is written by Compose's task, from what R8 leaves it.
+    dependsOn("minifyReleaseWithR8", tasks.matching { it.name == "mergeReleaseComposeMapping" })
     val mapping = layout.buildDirectory.file("outputs/mapping/release/mapping.txt")
     inputs.file(mapping)
     doLast {
@@ -272,11 +279,14 @@ val verifyReleaseKeepRules by tasks.registering {
             // JNA + Vosk (wake word)
             "com.sun.jna.Native", "com.sun.jna.Pointer", "com.sun.jna.Structure", "com.sun.jna.Memory",
             "org.vosk.LibVosk", "org.vosk.Model", "org.vosk.Recognizer",
+            // LiteRT-LM JNI (Gemma on the phone)
+            "com.google.ai.edge.litertlm.Engine", "com.google.ai.edge.litertlm.Conversation",
             // libphonenumber metadata
             "com.google.i18n.phonenumbers.PhoneNumberUtil",
             // Names stored in the database
             "com.friday.ai.domain.model.CommandResult\$SetAlarm",
-            "com.friday.ai.service.MorningBriefWorker", "com.friday.ai.service.ErrandWatchWorker"
+            "com.friday.ai.service.MorningBriefWorker", "com.friday.ai.service.ErrandWatchWorker",
+            "com.friday.ai.service.proactive.ProactiveWorker"
         )
         val renamed = mapping.get().asFile.useLines { lines ->
             lines.filter { !it.startsWith(" ") && it.contains(" -> ") }

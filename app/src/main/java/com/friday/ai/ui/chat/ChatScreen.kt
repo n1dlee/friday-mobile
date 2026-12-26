@@ -106,32 +106,6 @@ fun ChatScreen(
         if (granted) viewModel.onMicClick()
     }
 
-    // Asked once on first open. Contacts turn "позвони папе" into a number;
-    // calendar access lets a reminder be saved without the user having to
-    // confirm it in the calendar app. Nothing here leaves the device.
-    val assistantPermissionsLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { }
-
-    LaunchedEffect(Unit) {
-        val needed = listOfNotNull(
-            Manifest.permission.READ_CONTACTS,
-            Manifest.permission.CALL_PHONE,
-            // A dictated SMS goes out after a spoken yes, without opening the SMS app.
-            Manifest.permission.SEND_SMS,
-            Manifest.permission.READ_CALENDAR,
-            Manifest.permission.WRITE_CALENDAR,
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            // Bluetooth device names, for modes started by the car or headphones.
-            Manifest.permission.BLUETOOTH_CONNECT.takeIf {
-                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-            }
-        ).filter {
-            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (needed.isNotEmpty()) assistantPermissionsLauncher.launch(needed.toTypedArray())
-    }
-
     LaunchedEffect(uiState.messages.size) {
         if (uiState.messages.isNotEmpty()) {
             listState.animateScrollToItem(uiState.messages.lastIndex)

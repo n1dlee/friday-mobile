@@ -12,8 +12,11 @@ import com.friday.ai.core.Acknowledgements
 import com.friday.ai.core.SystemPromptBuilder
 import com.friday.ai.data.local.dao.ChatMessageDao
 import com.friday.ai.data.local.dao.UserPreferenceDao
+import com.friday.ai.data.remote.ChatEngine
 import com.friday.ai.data.remote.GroqApiService
 import com.friday.ai.service.messages.Announcer
+import com.friday.ai.service.pilot.PilotAssistant
+import com.friday.ai.service.proactive.ProactiveEngine
 import com.friday.ai.core.MediaControls
 import com.friday.ai.service.voice.AudioFocusHold
 import com.friday.ai.service.voice.CallWatcher
@@ -31,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.java.KoinJavaComponent.get
 
@@ -64,6 +68,9 @@ class FridayWakeWordService : Service() {
          * HAL, not a guess at how long release takes.
          */
         private const val MIC_SETTLE_MS = 200L
+
+        /** How often Friday looks for something worth bringing up while she is running. */
+        private const val LOOK_AROUND_MS = 5 * 60 * 1000L
 
         /** Long enough for a player to react to getting the audio back. */
         private const val FOCUS_SETTLE_MS = 800L
@@ -142,6 +149,24 @@ class FridayWakeWordService : Service() {
             }
         }
 
+        @Volatile private var listener: WakeListener? = null
+
+        /**
+         * Runs [block] with the microphone free of the wake word: two
+         * recorders at once leave one of them with silence.
+         */
+        suspend fun <T> lendMicrophone(block: suspend () -> T): T {
+            val wake = listener ?: return block()
+            wake.stop()
+            val token = wake.token
+            return try {
+                block()
+            } finally {
+                // Does nothing if a conversation or a call has taken over meanwhile.
+                wake.resume(token)
+            }
+        }
+
         fun stop(context: Context) {
             try {
                 context.stopService(Intent(context, FridayWakeWordService::class.java))
@@ -200,6 +225,7 @@ class FridayWakeWordService : Service() {
         }
         gate = SpeakerGate(SpeakerEmbedder(applicationContext))
         wake = WakeListener.create(applicationContext, scope, gate, notifier)
+        listener = wake
         transcriber = WhisperTranscriber(get(GroqApiService::class.java), cacheDir).apply {
             // Fires on the recording thread ~20x a second; the reactor only
             // stores the value and redraws on its own vsync, so no hop needed.
@@ -214,18 +240,24 @@ class FridayWakeWordService : Service() {
         conversation = VoiceConversation(
             scope = scope,
             io = VoiceIO(
-                overlay, speaker, transcriber, OfflineCommandRecognizer(this), wake, notifier, focus,
+                overlay, speaker, transcriber, OfflineCommandRecognizer(this, loaded = { wake.voskModel }), wake,
+                notifier, focus,
                 inCall = { com.friday.ai.core.CallState.inCall(this) }
             ),
             gate = gate,
             commands = get(CommandExecutor::class.java),
             answers = SpokenAnswer(
                 get(FridayAgent::class.java), get(SystemPromptBuilder::class.java),
-                get(FridayMemory::class.java), session, speaker, overlay
+                get(FridayMemory::class.java), session, speaker, overlay,
+                worksOffline = { get<ChatEngine>(ChatEngine::class.java).ready() }
             ),
             session = session
         )
         wake.onWake = { heard, continuing, audio -> conversation.onWake(heard, continuing, audio) }
+        // While Pilot works nothing is being said or recorded, so "Пятница" can be heard — and stops it.
+        get<PilotAssistant>(PilotAssistant::class.java).onWorking = {
+            if (wakeWordOn && overlayShowing()) wake.listen()
+        }
         // The panel's close button and the lock screen's "Завершить" end the conversation itself.
         com.friday.ai.service.voice.VoiceUi.onClose = { conversation.close() }
         overlay.onDismissed = {
@@ -283,6 +315,14 @@ class FridayWakeWordService : Service() {
         if (wakeWordOn) {
             watchLinks()
             watchCalls()
+        }
+        // "Пора выходить" has to be said in time; the background worker alone may be a quarter of an hour late.
+        scope.launch(Dispatchers.IO) {
+            val engine = get<ProactiveEngine>(ProactiveEngine::class.java)
+            while (isActive) {
+                delay(LOOK_AROUND_MS)
+                runCatching { engine.check() }.onFailure { Log.w(TAG, "Looking around failed: ${it.message}") }
+            }
         }
         // Calls and messages the notification listener heard about.
         scope.launch {
@@ -355,6 +395,7 @@ class FridayWakeWordService : Service() {
         links?.stop()
         calls?.stop()
         running = false
+        listener = null
         started = false
         if (::conversation.isInitialized) {
             wake.destroy()

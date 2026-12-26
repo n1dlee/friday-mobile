@@ -32,6 +32,22 @@ class FridayApp : Application() {
         learnOwnerFromDevice()
         bookModeSchedules()
         publishModeShortcuts()
+        recoverNotes()
+        com.friday.ai.service.proactive.ProactiveWorker.schedule(this)
+    }
+
+    /** Notes said before 0.19 were never kept; the log still has them. Looked for once. */
+    private fun recoverNotes() {
+        appScope.launch {
+            val notes: com.friday.ai.service.NoteStore =
+                org.koin.java.KoinJavaComponent.get(com.friday.ai.service.NoteStore::class.java)
+            runCatching {
+                notes.recover(
+                    org.koin.java.KoinJavaComponent.get(com.friday.ai.data.local.dao.InteractionDao::class.java),
+                    org.koin.java.KoinJavaComponent.get(UserPreferenceDao::class.java)
+                )
+            }.onFailure { android.util.Log.w("FridayApp", "Could not look for lost notes: ${it.message}") }
+        }
     }
 
     /** Long press on the icon offers the most used modes; kept in step as modes change. */

@@ -15,8 +15,9 @@ import com.friday.ai.core.apps.AndroidApps
 import com.friday.ai.core.apps.AppMatch
 import com.friday.ai.core.apps.AppMatcher
 import com.friday.ai.core.apps.AppOpener
-import java.text.DateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 class AppLauncher(
     private val context: Context,
@@ -54,6 +55,9 @@ class AppLauncher(
 
     private val opener = AppOpener(AndroidApps(context, ::roleIntent))
 
+    /** Every reply is spoken aloud, so each exists in both of the owner's languages. */
+    private fun say(russian: Boolean, ru: String, en: String) = if (russian) ru else en
+
     /** The app [appName] means, opened through [AppOpener]: chosen deterministically, reported truthfully. */
     fun openApp(packageHint: String?, appName: String, russian: Boolean = false): String =
         opener.open(appName, packageHint, russian)
@@ -63,20 +67,29 @@ class AppLauncher(
      * go to the home screen — and let the system reclaim it in the
      * background; the reply says exactly that instead of "closed".
      */
-    fun closeApp(packageHint: String?, appName: String): String {
+    fun closeApp(packageHint: String?, appName: String, russian: Boolean): String {
         val match = AppMatcher.match(appName, AndroidApps(context, ::roleIntent).launchable(), packageHint)
         val packageName = when (match) {
             is AppMatch.Found -> match.app.packageName
             is AppMatch.Ambiguous ->
-                return "\"$appName\" could be ${match.labels.joinToString(", ")} — say the full name"
-            AppMatch.NotFound -> return "App \"$appName\" not found on this device"
+                return say(
+                    russian, "«$appName» — это может быть ${match.labels.joinToString(", ")}. Скажите полное название.",
+                    "\"$appName\" could be ${match.labels.joinToString(", ")} — say the full name"
+                )
+            AppMatch.NotFound -> return say(
+                russian, "Не нашла приложение «$appName».", "App \"$appName\" not found on this device"
+            )
         }
         context.startActivity(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).killBackgroundProcesses(packageName)
-        return "Went to the home screen; Android doesn't let an assistant close $appName itself, " +
-            "the system will stop it in the background"
+        return say(
+            russian,
+            "Свернула. Сам Android не даёт закрывать чужие приложения — «$appName» он остановит в фоне.",
+            "Went to the home screen; Android doesn't let an assistant close $appName itself, " +
+                "the system will stop it in the background"
+        )
     }
 
     /**
@@ -111,7 +124,7 @@ class AppLauncher(
      * a messenger call suits better, is decided by
      * [com.friday.ai.core.people.Caller].
      */
-    suspend fun dial(number: String, label: String): String {
+    suspend fun dial(number: String, label: String, russian: Boolean): String {
         return try {
             // ACTION_CALL places the call outright; ACTION_DIAL only fills the
             // dialer and waits for a tap, which isn't much use hands-free.
@@ -127,7 +140,10 @@ class AppLauncher(
             }
             if (!canCallDirectly) {
                 context.startActivity(intent)
-                return "Ready to call $label — the dialer is open"
+                return say(
+                    russian, "Открыла набор номера «$label» — нажмите вызов.",
+                    "Ready to call $label — the dialer is open"
+                )
             }
             // A placed call puts the audio system in call mode within seconds.
             // Never sent twice: a second ACTION_CALL would be a second call.
@@ -137,14 +153,20 @@ class AppLauncher(
                 waitMs = CALL_WAIT_MS,
                 retry = false
             )
-            if (placed == HandOff.Result.NOT_SEEN) "Asked the phone to call $label, but no call started"
-            else "Calling $label"
+            if (placed == HandOff.Result.NOT_SEEN) {
+                say(
+                    russian, "Попросила телефон позвонить «$label», но звонок не начался.",
+                    "Asked the phone to call $label, but no call started"
+                )
+            } else {
+                say(russian, "Звоню «$label».", "Calling $label")
+            }
         } catch (e: SecurityException) {
             // Permission was revoked between the check and the call.
             Log.w("AppLauncher", "Direct call refused: ${e.message}")
-            "Can't place the call — permission denied"
+            say(russian, "Не могу позвонить: нет разрешения на звонки.", "Can't place the call — permission denied")
         } catch (e: Exception) {
-            "Can't make call: ${e.message}"
+            say(russian, "Не смогла позвонить: ${e.message}", "Can't make call: ${e.message}")
         }
     }
 
@@ -158,11 +180,16 @@ class AppLauncher(
         title: String,
         startMillis: Long,
         endMillis: Long,
-        reminderMinutes: Int = DateTimeParser.DEFAULT_REMINDER_MINUTES
+        reminderMinutes: Int = DateTimeParser.DEFAULT_REMINDER_MINUTES,
+        russian: Boolean
     ): String {
+        val whenText = whenOf(startMillis, russian)
         calendarWriter.insert(title, startMillis, endMillis, reminderMinutes)?.let {
-            return "Saved \"$title\" for ${formatWhen(startMillis)}, " +
-                "reminder ${describeLead(reminderMinutes)} before"
+            val lead = SpokenWhen.lead(reminderMinutes, russian)
+            return say(
+                russian, "Записала: «$title», $whenText. Напомню $lead.",
+                "Saved \"$title\" for $whenText, reminder $lead"
+            )
         }
 
         return try {
@@ -175,13 +202,16 @@ class AppLauncher(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-
-            val whenText = DateFormat.getDateTimeInstance(
-                DateFormat.SHORT, DateFormat.SHORT
-            ).format(Date(startMillis))
-            "Added \"$title\" for $whenText"
+            // Only the editor is open: nothing is in the calendar until the owner saves it.
+            say(
+                russian,
+                "Открыла календарь: «$title», $whenText. " +
+                    "Нажмите «Сохранить» — сама не могу, нет доступа к календарю.",
+                "Opened the calendar with \"$title\" for $whenText — tap Save; " +
+                    "I have no calendar access to do it myself"
+            )
         } catch (e: Exception) {
-            "Can't create the event: ${e.message}"
+            say(russian, "Не смогла создать событие: ${e.message}", "Can't create the event: ${e.message}")
         }
     }
 
@@ -190,44 +220,38 @@ class AppLauncher(
      * Finding the event is best-effort: if nothing credible matches, say so
      * rather than moving the wrong thing.
      */
-    fun rescheduleEvent(titleHint: String?, newStartMillis: Long): String {
+    fun rescheduleEvent(titleHint: String?, newStartMillis: Long, russian: Boolean): String {
         if (!calendarWriter.hasPermission()) {
-            return "I need calendar access to move events"
+            return say(
+                russian, "Чтобы переносить события, мне нужен доступ к календарю: Настройки → Доступы.",
+                "I need calendar access to move events"
+            )
         }
-
-        val upcoming = calendarWriter.upcomingEvents()
-        if (upcoming.isEmpty()) return "There's nothing upcoming to move"
-
-        val event = EventMatcher.findBest(titleHint, upcoming)
+        val event = EventMatcher.findBest(titleHint, calendarWriter.upcomingEvents())
             ?: return if (titleHint != null) {
-                "I couldn't find \"$titleHint\" in your calendar"
+                say(russian, "Не нашла «$titleHint» в календаре.", "I couldn't find \"$titleHint\" in your calendar")
             } else {
-                "There's nothing upcoming to move"
+                say(russian, "Впереди нет событий, переносить нечего.", "There's nothing upcoming to move")
             }
 
-        val duration = event.durationMillis.takeIf { it > 0 } ?: (60 * 60 * 1000L)
-        val moved = calendarWriter.reschedule(event.id, newStartMillis, newStartMillis + duration)
-
-        val name = event.title.ifBlank { "the event" }
-        return if (moved) {
-            "Moved \"$name\" to ${formatWhen(newStartMillis)}"
-        } else {
-            "Couldn't move \"$name\""
+        val moved = calendarWriter.reschedule(event, newStartMillis)
+        val name = event.title.ifBlank { say(russian, "событие", "the event") }
+        val whenText = whenOf(newStartMillis, russian)
+        return when {
+            !moved -> say(russian, "Не смогла перенести «$name».", "Couldn't move \"$name\"")
+            event.recurring -> say(
+                russian, "Перенесла «$name»: $whenText. Остальные повторы на месте.",
+                "Moved \"$name\" to $whenText; the other repeats stay where they are"
+            )
+            else -> say(russian, "Перенесла «$name»: $whenText.", "Moved \"$name\" to $whenText")
         }
     }
 
+    private fun whenOf(millis: Long, russian: Boolean): String = SpokenWhen.of(
+        LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault()), LocalDateTime.now(), russian
+    )
 
-    private fun formatWhen(millis: Long): String =
-        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(millis))
-
-    private fun describeLead(minutes: Int): String = when {
-        minutes >= 120 && minutes % 60 == 0 -> "${minutes / 60} hours"
-        minutes >= 60 && minutes < 120 -> "an hour"
-        minutes % 60 == 0 -> "${minutes / 60} hours"
-        else -> "$minutes minutes"
-    }
-
-    fun setTimer(seconds: Int, label: String?): String {
+    fun setTimer(seconds: Int, label: String?, russian: Boolean): String {
         return try {
             val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
                 putExtra(AlarmClock.EXTRA_LENGTH, seconds)
@@ -238,26 +262,26 @@ class AppLauncher(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-            val mins = seconds / 60
-            val secs = seconds % 60
-            if (mins > 0) "Setting timer for ${mins}m ${secs}s"
-            else "Setting timer for ${secs}s"
+            say(russian, "Ставлю таймер на ${SpokenWhen.length(seconds, true)}.",
+                "Setting a timer for ${SpokenWhen.length(seconds, false)}")
         } catch (e: Exception) {
-            "Can't set timer: ${e.message}"
+            say(russian, "Не смогла поставить таймер: ${e.message}", "Can't set timer: ${e.message}")
         }
     }
 
     /** [on] null flips it. */
-    fun setFlashlight(on: Boolean?): String {
+    fun setFlashlight(on: Boolean?, russian: Boolean): String {
         return try {
-            val cameraId = cameraManager.cameraIdList.firstOrNull() ?: return "No camera found"
+            val cameraId = cameraManager.cameraIdList.firstOrNull()
+                ?: return say(russian, "На телефоне нет камеры с фонариком.", "No camera found")
             val target = on ?: !torchOn
             cameraManager.setTorchMode(cameraId, target)
             torchOn = target
-            if (target) "Flashlight ON" else "Flashlight OFF"
+            if (target) say(russian, "Фонарик включён.", "Flashlight on")
+            else say(russian, "Фонарик выключен.", "Flashlight off")
         } catch (e: Exception) {
             Log.e("AppLauncher", "Flashlight error: ${e.message}")
-            "Can't toggle flashlight: ${e.message}"
+            say(russian, "Не смогла переключить фонарик: ${e.message}", "Can't toggle flashlight: ${e.message}")
         }
     }
 
@@ -269,7 +293,7 @@ class AppLauncher(
      * user chose in Android. A named provider gets its own deep link. Either
      * way the web version is the fallback when no app can take it.
      */
-    fun findNearby(query: String, mapsProvider: String): String {
+    fun findNearby(query: String, mapsProvider: String, russian: Boolean): String {
         return try {
             val encoded = Uri.encode(query)
             val intent = when (mapsProvider) {
@@ -293,22 +317,22 @@ class AppLauncher(
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }
-            "Looking for $query nearby"
+            say(russian, "Ищу рядом: $query.", "Looking for $query nearby")
         } catch (e: Exception) {
-            "Can't search maps: ${e.message}"
+            say(russian, "Не смогла открыть карты: ${e.message}", "Can't search maps: ${e.message}")
         }
     }
 
-    fun webSearch(query: String): String {
+    fun webSearch(query: String, russian: Boolean): String {
         return try {
             val intent = Intent(Intent.ACTION_WEB_SEARCH).apply {
                 putExtra("query", query)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-            "Searching for \"$query\""
+            say(russian, "Ищу «$query».", "Searching for \"$query\"")
         } catch (e: Exception) {
-            "Can't search: ${e.message}"
+            say(russian, "Не смогла открыть поиск: ${e.message}", "Can't search: ${e.message}")
         }
     }
 

@@ -52,6 +52,9 @@ class SmsConfirmation(
         else "Send an SMS to $name: \"$text\"? Yes or no."
     }
 
+    /** A message is waiting for a yes. */
+    val asking: Boolean get() = draft != null
+
     /** Forgets the draft; true when there was one. */
     fun drop(): Boolean = draft.also { draft = null } != null
 

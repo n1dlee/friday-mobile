@@ -7,6 +7,7 @@ import com.friday.ai.domain.model.CameraMode
 import com.friday.ai.domain.model.CommandResult
 import com.friday.ai.domain.model.DeviceAction
 import com.friday.ai.core.mail.MailCommands
+import com.friday.ai.core.memory.MemoryRequests
 import com.friday.ai.domain.model.MediaAction
 
 class CommandRouter(private val now: () -> java.time.LocalDateTime = java.time.LocalDateTime::now) {
@@ -32,6 +33,8 @@ class CommandRouter(private val now: () -> java.time.LocalDateTime = java.time.L
     private val analyzeFilePatterns = listOf(
         Regex("(?:проанализируй|анализируй|analyze|analyse)\\s+(?:файл|file)(?:\\s+(.+))?", RegexOption.IGNORE_CASE)
     )
+
+    private val pilotPattern = Regex("^(?:пилот|pilot)[,:]?\\s+(.+)$", RegexOption.IGNORE_CASE)
 
     private val timerPatterns = listOf(
         Regex("(?:поставь таймер|таймер|засеки|set (?:a )?timer|timer)\\s+(?:на|for)?\\s*(\\d+)\\s*(?:мин(?:ут)?|min(?:ute)?s?)", RegexOption.IGNORE_CASE),
@@ -220,6 +223,15 @@ class CommandRouter(private val now: () -> java.time.LocalDateTime = java.time.L
             if (p.containsMatchIn(trimmed)) return CommandResult.ToggleFlashlight
         }
 
+        // "Пилот, пролистай вниз и поставь лайк": to the app on screen, no guessing what kind of request it is.
+        pilotPattern.find(trimmed)?.let { return CommandResult.UseApp(it.groupValues[1].trim(), app = null) }
+        // Before chats, which also claim "прочитай …".
+        NoteRequest.parse(trimmed)?.let { return it }
+        ErrandRequest.parse(trimmed)?.let { return it }
+        CalendarQuestion.parse(trimmed, now().toLocalDate())?.let { return it }
+        CalendarCancel.parse(trimmed, now().toLocalDate())?.let { return it }
+        MemoryRequests.parse(trimmed)?.let { return it }
+
         // Before notes: "запиши видео" and "запиши голос" both start with the
         // verb the note pattern claims, and were being filed as notes.
         routeCamera(trimmed)?.let { return it }
@@ -309,6 +321,7 @@ class CommandRouter(private val now: () -> java.time.LocalDateTime = java.time.L
             return CommandResult.SetAlarm(a.time.hour, a.time.minute, label = null, date = a.date)
         }
 
+        TimerRequest.hours(trimmed)?.let { return CommandResult.SetTimer(it, null) }
         for (p in timerPatterns) {
             val m = p.find(trimmed) ?: continue
             val value = m.groupValues[1].toIntOrNull() ?: continue
@@ -526,6 +539,24 @@ class CommandRouter(private val now: () -> java.time.LocalDateTime = java.time.L
 
         return cleaned.ifBlank { text.trim() }
     }
+}
+
+/** "Таймер на час", "на полчаса", "на 2 часа", "на 1 час 30 минут" — in seconds. */
+private object TimerRequest {
+    private val i = RegexOption.IGNORE_CASE
+    private const val ASKED = "(?:поставь\\s+таймер|таймер|засеки|set\\s+(?:a\\s+)?timer|timer)\\s+(?:на\\s+|for\\s+)?"
+    private val half = Regex(ASKED + "(?:пол\\s?часа|half\\s+an\\s+hour)", i)
+    private val hours = Regex(ASKED + "(?:(\\d+)\\s*|an\\s+)?(?:час\\p{L}*|hours?)(?:\\s+(?:и\\s+|and\\s+)?(\\d+)\\s*(?:мин|min))?", i)
+
+    fun hours(text: String): Int? {
+        if (half.containsMatchIn(text)) return HALF_HOUR
+        val m = hours.find(text) ?: return null
+        return (m.groupValues[1].toIntOrNull() ?: 1) * HOUR + (m.groupValues[2].toIntOrNull() ?: 0) * MINUTE
+    }
+
+    private const val HOUR = 3_600
+    private const val HALF_HOUR = 1_800
+    private const val MINUTE = 60
 }
 
 /** Which day a weather question is about. */

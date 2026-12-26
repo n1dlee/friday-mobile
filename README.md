@@ -14,7 +14,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-38E8FF?style=for-the-badge&labelColor=04070A)](LICENSE)
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#-installation)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.1-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.3-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Groq](https://img.shields.io/badge/LLM-Groq-F55036?style=flat-square)](https://groq.com)
 [![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-on--device-005CED?style=flat-square&logo=onnx&logoColor=white)](https://onnxruntime.ai)
@@ -124,7 +124,7 @@ flowchart TD
    - paste your **Groq API key** (free at [console.groq.com](https://console.groq.com/keys));
    - **download the voice model** (~45 MB, once) and turn on **Wake word**;
    - **record your voice profile**: eight short phrases, about a minute.
-3. Grant the permissions as features ask for them: microphone, overlay, contacts, phone, notifications access (for chats and music), location (for weather and errands).
+3. Go through the **Access** screen ("Доступы"): it opens once and walks you through everything Android wants allowed: microphone, overlay, contacts, phone, notifications access (for chats and music), location (for weather and errands).
 4. Say **"Friday"**.
 
 <details>
@@ -154,7 +154,7 @@ flowchart TD
 
 | Layer | Technology |
 |---|---|
-| UI | Kotlin 2.1, Jetpack Compose, Material 3 |
+| UI | Kotlin 2.3, Jetpack Compose, Material 3 |
 | Architecture | Clean architecture (UI → use cases → repositories), MVVM + StateFlow, Koin DI |
 | Storage | Room, WorkManager |
 | Wake word | Vosk (grammar-constrained keyword spotting) |
@@ -163,7 +163,7 @@ flowchart TD
 | LLM | `openai/gpt-oss-120b` / `20b` via Groq, streaming tool calls, browser search |
 | Text-to-speech | Microsoft Edge neural voices (Svetlana / Emily) |
 | Phone numbers | Google libphonenumber |
-| Quality | 600+ unit tests (JUnit, MockK, coroutines-test), detekt |
+| Quality | 1,100+ unit tests (JUnit, MockK, coroutines-test), detekt |
 
 ## 🏗️ Project structure
 
@@ -205,7 +205,7 @@ No secrets are needed to build. Your Groq key goes into the app's Settings, not 
 - [x] Modes you create by voice ("create a sad mode: Spotify with sad songs"), with automatic undo, schedules and learned habits
 - [x] Modes triggered by NFC tags, the car's Bluetooth, the charger, home Wi-Fi
 - [x] Side button, Quick Settings tile and launcher shortcuts; a handwriting notebook for the S Pen
-- [ ] Full system assistant: screen context and a session window (VoiceInteractionService)
+- [x] Full system assistant (VoiceInteractionService): listens right after a reboot, sees the screen when asked
 - [ ] Samsung DeX: right display, desktop layout
 - [ ] Camera "what is this?", Health Connect
 

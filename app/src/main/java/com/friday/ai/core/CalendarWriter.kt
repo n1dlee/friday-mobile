@@ -5,9 +5,13 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
+import android.database.Cursor
 import android.provider.CalendarContract
 import android.util.Log
 import androidx.core.content.ContextCompat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.TimeZone
 
 /**
@@ -19,21 +23,59 @@ import java.util.TimeZone
  * have to pick up the phone and tap save. Bixby just saves it. So does this,
  * when the permission is there; otherwise it falls back to the editor.
  */
+@Suppress("TooManyFunctions") // one per thing that can be done to a calendar
 class CalendarWriter(private val context: Context) {
 
     private companion object {
         const val TAG = "CalendarWriter"
+        const val HOUR_MS = 60 * 60 * 1000L
+        const val DAY_MS = 24 * HOUR_MS
+
+        /** How far ahead "upcoming" looks; a repeating event has no end of its own to stop at. */
+        const val HORIZON_MS = 60 * DAY_MS
+
+        val INSTANCE_COLUMNS = arrayOf(
+            CalendarContract.Instances.EVENT_ID,
+            CalendarContract.Instances.TITLE,
+            CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END,
+            CalendarContract.Instances.ALL_DAY,
+            CalendarContract.Instances.RRULE,
+            CalendarContract.Instances.RDATE,
+            CalendarContract.Instances.EVENT_LOCATION
+        )
+
+        /** Shown calendars only; nothing declined or cancelled. */
+        const val INSTANCE_FILTER = "${CalendarContract.Instances.VISIBLE} = 1 AND " +
+            "(${CalendarContract.Instances.SELF_ATTENDEE_STATUS} IS NULL OR " +
+            "${CalendarContract.Instances.SELF_ATTENDEE_STATUS} != " +
+            "${CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED}) AND " +
+            "(${CalendarContract.Instances.STATUS} IS NULL OR " +
+            "${CalendarContract.Instances.STATUS} != ${CalendarContract.Events.STATUS_CANCELED})"
     }
 
-    /** An event already in the calendar, reduced to what rescheduling needs. */
+    /**
+     * One occurrence of an event in the calendar.
+     *
+     * @param originalStart when the calendar itself says this occurrence
+     *   begins; names one repeat of a series. Differs from [startMillis] only
+     *   for all-day events, which are stored in UTC.
+     */
     data class CalendarEvent(
         val id: Long,
         val title: String,
         val startMillis: Long,
-        val endMillis: Long
+        val endMillis: Long,
+        val allDay: Boolean = false,
+        val recurring: Boolean = false,
+        val originalStart: Long = startMillis,
+        /** Where it is, as written in the calendar. */
+        val place: String? = null
     ) {
         val durationMillis: Long get() = (endMillis - startMillis).coerceAtLeast(0L)
     }
+
+    private val series by lazy { CalendarSeries(context.contentResolver) }
 
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) ==
@@ -85,23 +127,50 @@ class CalendarWriter(private val context: Context) {
     }
 
     /**
-     * Moves an existing event, keeping how long it lasts. Returns false if the
-     * event is gone or the provider refused.
+     * Moves [event] to [newStartMillis], keeping how long it lasts. Returns
+     * false if the event is gone or the provider refused.
+     *
+     * Of a repeating event only this occurrence moves: "перенеси планёрку на
+     * 11" is about the next one, not every Monday from now on.
      */
-    fun reschedule(eventId: Long, newStartMillis: Long, newEndMillis: Long): Boolean {
+    fun reschedule(event: CalendarEvent, newStartMillis: Long): Boolean {
         if (!hasPermission()) return false
+        // Given an hour, an all-day event becomes an ordinary one of an hour.
+        val duration = event.durationMillis.takeIf { it > 0 && !event.allDay } ?: HOUR_MS
         return try {
-            val values = ContentValues().apply {
-                put(CalendarContract.Events.DTSTART, newStartMillis)
-                put(CalendarContract.Events.DTEND, newEndMillis)
-                put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
-            }
-            val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
-            val rows = context.contentResolver.update(uri, values, null, null)
-            Log.i(TAG, "Rescheduled event $eventId (rows=$rows)")
-            rows > 0
+            if (event.recurring) series.move(event, newStartMillis, duration, TimeZone.getDefault().id)
+            else moveSingle(event, newStartMillis, duration)
         } catch (e: Exception) {
             Log.e(TAG, "Reschedule failed: ${e.message}")
+            false
+        }
+    }
+
+    private fun moveSingle(event: CalendarEvent, start: Long, duration: Long): Boolean {
+        val values = ContentValues().apply {
+            put(CalendarContract.Events.DTSTART, start)
+            put(CalendarContract.Events.DTEND, start + duration)
+            put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
+            put(CalendarContract.Events.ALL_DAY, 0)
+        }
+        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id)
+        val rows = context.contentResolver.update(uri, values, null, null)
+        Log.i(TAG, "Rescheduled event ${event.id} (rows=$rows)")
+        return rows > 0
+    }
+
+    /** Deletes [event]; of a repeating event only this occurrence. */
+    fun cancel(event: CalendarEvent): Boolean {
+        if (!hasPermission()) return false
+        return try {
+            if (event.recurring) {
+                series.cancel(event)
+            } else {
+                val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id)
+                context.contentResolver.delete(uri, null, null) > 0
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Delete failed: ${e.message}")
             false
         }
     }
@@ -131,47 +200,57 @@ class CalendarWriter(private val context: Context) {
         }
     }
 
-    /** Upcoming events, soonest first — the pool a "move it" command searches. */
-    fun upcomingEvents(fromMillis: Long = System.currentTimeMillis(), limit: Int = 25): List<CalendarEvent> {
-        if (!hasPermission()) return emptyList()
-        val projection = arrayOf(
-            CalendarContract.Events._ID,
-            CalendarContract.Events.TITLE,
-            CalendarContract.Events.DTSTART,
-            CalendarContract.Events.DTEND
-        )
-        return try {
-            context.contentResolver.query(
-                CalendarContract.Events.CONTENT_URI,
-                projection,
-                "${CalendarContract.Events.DTSTART} >= ? AND " +
-                    "${CalendarContract.Events.DELETED} = 0",
-                arrayOf(fromMillis.toString()),
-                "${CalendarContract.Events.DTSTART} ASC"
-            )?.use { cursor ->
-                val out = mutableListOf<CalendarEvent>()
-                val idIdx = cursor.getColumnIndex(CalendarContract.Events._ID)
-                val titleIdx = cursor.getColumnIndex(CalendarContract.Events.TITLE)
-                val startIdx = cursor.getColumnIndex(CalendarContract.Events.DTSTART)
-                val endIdx = cursor.getColumnIndex(CalendarContract.Events.DTEND)
+    /** Events that have yet to begin, soonest first — the pool a "move it" command searches. */
+    fun upcomingEvents(fromMillis: Long = System.currentTimeMillis(), limit: Int = 25): List<CalendarEvent> =
+        events(fromMillis, fromMillis + HORIZON_MS).filter { it.startMillis >= fromMillis }.take(limit)
 
-                while (cursor.moveToNext() && out.size < limit) {
-                    val start = cursor.getLong(startIdx)
-                    if (start <= 0L) continue
-                    val end = if (endIdx >= 0) cursor.getLong(endIdx) else 0L
-                    out += CalendarEvent(
-                        id = cursor.getLong(idIdx),
-                        title = cursor.getString(titleIdx)?.trim().orEmpty(),
-                        startMillis = start,
-                        endMillis = if (end > start) end else start + 60 * 60 * 1000L
-                    )
-                }
-                out
-            } ?: emptyList()
+    /**
+     * Everything on between [from] and [until], soonest first, each repeat of
+     * a repeating event on its own.
+     *
+     * Read from Instances, not Events: an Events row holds only the first day
+     * of a series, so a weekly meeting begun last year was never "today" and
+     * was missing from every briefing. Calendars the owner has hidden and
+     * invitations they declined are left out.
+     */
+    fun events(from: Long, until: Long): List<CalendarEvent> {
+        if (!hasPermission()) return emptyList()
+        // Asked for a day more on each side: all-day events are stored in UTC
+        // and may only land in the window once they are put in local time.
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().let {
+            ContentUris.appendId(it, from - DAY_MS)
+            ContentUris.appendId(it, until + DAY_MS)
+            it.build()
+        }
+        return try {
+            context.contentResolver.query(uri, INSTANCE_COLUMNS, INSTANCE_FILTER, null, null)?.use { c ->
+                val found = mutableListOf<CalendarEvent>()
+                while (c.moveToNext()) found += instance(c)
+                found.filter { CalendarTimes.overlaps(it, from, until) }.sortedBy { it.startMillis }
+            }.orEmpty()
         } catch (e: Exception) {
             Log.e(TAG, "Could not list events: ${e.message}")
             emptyList()
         }
+    }
+
+    private fun instance(c: Cursor): CalendarEvent {
+        fun text(column: String): String? = c.getString(c.getColumnIndexOrThrow(column))
+        fun number(column: String): Long = c.getLong(c.getColumnIndexOrThrow(column))
+        val begin = number(CalendarContract.Instances.BEGIN)
+        val end = number(CalendarContract.Instances.END).takeIf { it > begin } ?: (begin + HOUR_MS)
+        val allDay = number(CalendarContract.Instances.ALL_DAY) == 1L
+        return CalendarEvent(
+            id = number(CalendarContract.Instances.EVENT_ID),
+            title = text(CalendarContract.Instances.TITLE)?.trim().orEmpty(),
+            startMillis = if (allDay) CalendarTimes.localMidnight(begin) else begin,
+            endMillis = if (allDay) CalendarTimes.localMidnight(end) else end,
+            allDay = allDay,
+            recurring = !text(CalendarContract.Instances.RRULE).isNullOrBlank() ||
+                !text(CalendarContract.Instances.RDATE).isNullOrBlank(),
+            originalStart = begin,
+            place = text(CalendarContract.Instances.EVENT_LOCATION)?.trim()?.ifEmpty { null }
+        )
     }
 
     /**
@@ -210,4 +289,20 @@ class CalendarWriter(private val context: Context) {
             null
         }
     }
+}
+
+/** The calendar's times put in the phone's own zone. Free of Android calls, so it can be tested. */
+object CalendarTimes {
+
+    /**
+     * An all-day event is stored as midnight UTC of its day. Read as a moment
+     * it is the evening before in New York; what is meant is that day, here.
+     */
+    fun localMidnight(utcMillis: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
+        Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
+            .atStartOfDay(zone).toInstant().toEpochMilli()
+
+    /** Whether [e] is on at any moment from [from] up to, but not including, [until]. */
+    fun overlaps(e: CalendarWriter.CalendarEvent, from: Long, until: Long): Boolean =
+        e.startMillis < until && e.endMillis > from
 }

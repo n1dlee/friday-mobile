@@ -45,6 +45,8 @@ import com.friday.ai.core.capabilities.Diagnostics
 import com.friday.ai.core.capabilities.Diagnostics.Fix
 import com.friday.ai.core.capabilities.Diagnostics.Status
 import com.friday.ai.service.FridayNotificationListener
+import com.friday.ai.service.PhoneLocation
+import com.friday.ai.ui.openFullScreenSettings
 import com.friday.ai.ui.settings.requestBatteryExemption
 import com.friday.ai.ui.theme.ArcAmber
 import com.friday.ai.ui.theme.ArcCyan
@@ -168,7 +170,7 @@ private fun statusLook(status: Status): Pair<String, Color> = when (status) {
  * then the only place it can be granted.
  */
 @Composable
-private fun rememberFixer(onOpenSettings: () -> Unit, onChanged: () -> Unit): (Fix) -> Unit {
+internal fun rememberFixer(onOpenSettings: () -> Unit, onChanged: () -> Unit): (Fix) -> Unit {
     val context = LocalContext.current
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val activity = context.findActivity()
@@ -189,6 +191,14 @@ private fun rememberFixer(onOpenSettings: () -> Unit, onChanged: () -> Unit): (F
             Fix.NOTIFICATION_ACCESS -> FridayNotificationListener.openSettings(context)
             Fix.BATTERY -> requestBatteryExemption(context)
             Fix.ASSISTANT -> com.friday.ai.ui.openDefaultAssistantSettings(context)
+            Fix.FULL_SCREEN -> openFullScreenSettings(context)
+            Fix.KEEP_PERMISSIONS -> context.openAppDetails()
+            Fix.PILOT -> context.startActivity(
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            // Android refuses "all the time" outright until ordinary location is there.
+            Fix.BACKGROUND_LOCATION ->
+                request.launch(permissionsFor(if (PhoneLocation.allowed(context)) fix else Fix.LOCATION))
             Fix.DND_ACCESS -> context.startActivity(
                 Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
@@ -201,6 +211,12 @@ private fun rememberFixer(onOpenSettings: () -> Unit, onChanged: () -> Unit): (F
     }
 }
 
+/** The ordinary permissions [AccessPlan.BASICS] stands for, in the order Android will ask about them. */
+internal val basicPermissions: Array<String> = listOf(
+    Fix.MICROPHONE, Fix.POST_NOTIFICATIONS, Fix.CONTACTS, Fix.PHONE, Fix.SMS, Fix.CALENDAR, Fix.LOCATION,
+    Fix.NEARBY_DEVICES
+).flatMap { permissionsFor(it).asList() }.toTypedArray()
+
 private fun permissionsFor(fix: Fix): Array<String> = when (fix) {
     Fix.MICROPHONE -> arrayOf(Manifest.permission.RECORD_AUDIO)
     Fix.POST_NOTIFICATIONS ->
@@ -208,6 +224,10 @@ private fun permissionsFor(fix: Fix): Array<String> = when (fix) {
         else emptyArray()
     Fix.CONTACTS -> arrayOf(Manifest.permission.READ_CONTACTS)
     Fix.PHONE -> arrayOf(Manifest.permission.CALL_PHONE)
+    Fix.SMS -> arrayOf(Manifest.permission.SEND_SMS)
+    Fix.BACKGROUND_LOCATION ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        else emptyArray()
     Fix.CALENDAR -> arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
     Fix.LOCATION -> arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
     Fix.NEARBY_DEVICES ->

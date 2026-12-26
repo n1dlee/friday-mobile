@@ -7,6 +7,7 @@ import com.friday.ai.data.local.entity.ChatMessageEntity
 import com.friday.ai.data.local.entity.ErrandEntity
 import com.friday.ai.data.local.entity.InteractionEntity
 import com.friday.ai.data.local.entity.MemoryEntity
+import com.friday.ai.data.local.entity.NoteEntity
 import com.friday.ai.data.local.entity.SessionSummaryEntity
 import com.friday.ai.data.local.entity.UserPreferenceEntity
 import com.friday.ai.data.local.secure.SecretCipher
@@ -50,7 +51,8 @@ class SettingsArchiveTest {
         ),
         summaries = listOf(
             SessionSummaryEntity(sessionId = "s1", summary = "Поздоровались", messageCount = 1, updatedAt = 6)
-        )
+        ),
+        notes = listOf(NoteEntity(id = 4, text = "идея для подарка", createdAt = 7))
     )
 
     @Test
@@ -222,6 +224,7 @@ private class FakeBackupDao : BackupDao() {
     private val interactionsTable = mutableListOf<InteractionEntity>()
     private val summariesTable = mutableListOf<SessionSummaryEntity>()
     private val modesTable = mutableListOf<com.friday.ai.data.local.entity.ModeEntity>()
+    private val notesTable = mutableListOf<NoteEntity>()
 
     override suspend fun preferences() = prefs.toList()
     override suspend fun memories() = memoriesTable.toList()
@@ -232,6 +235,13 @@ private class FakeBackupDao : BackupDao() {
     override suspend fun modes() = modesTable.toList()
     override suspend fun schedules() = emptyList<com.friday.ai.data.local.entity.ModeScheduleEntity>()
     override suspend fun events() = emptyList<com.friday.ai.data.local.entity.ModeEventEntity>()
+
+    override suspend fun promises() = emptyList<com.friday.ai.data.local.entity.PromiseEntity>()
+    override suspend fun clearPromises() = Unit
+    override suspend fun insertPromises(rows: List<com.friday.ai.data.local.entity.PromiseEntity>) = Unit
+    override suspend fun notes() = notesTable.toList()
+    override suspend fun clearNotes() = notesTable.clear()
+    override suspend fun insertNotes(rows: List<NoteEntity>) { notesTable += rows }
 
     override suspend fun clearPreferences() = prefs.clear()
     override suspend fun clearMemories() = memoriesTable.clear()

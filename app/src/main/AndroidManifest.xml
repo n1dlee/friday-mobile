@@ -31,6 +31,9 @@
          enough — this only ranks places a few hundred metres apart. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Errands are noticed with the phone in a pocket; without this Android gives
+         no location to work done while Friday is off the screen. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- No media-library permission: files and photos come through the system
          picker (SAF), which grants access to the one chosen item. -->
     <!-- A dictated SMS is read back and sent only after a spoken "да"
@@ -70,6 +73,10 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.FridayMobile">
+
+        <!-- The graphics processor, for the on-device model; phones without these use the CPU. -->
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
 
         <activity
             android:name=".MainActivity"
@@ -112,6 +119,53 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Friday as the phone's digital assistant. Android runs the first by itself, also after
+             a reboot, and through the second hands over what is on screen when the owner asks.
+             The third is speech-to-text for other apps; Android lists no assistant without one. -->
+        <service
+            android:name=".service.assistant.FridayInteractionService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/friday_interaction" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".service.assistant.FridaySessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <service
+            android:name=".service.assistant.FridayRecognitionService"
+            android:exported="true"
+            android:label="@string/app_name">
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/friday_recognition" />
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
+        <!-- Pilot: uses an app for the owner when asked. Off until they switch it on in
+             Android's Accessibility settings; banks, wallets and passwords are off limits. -->
+        <service
+            android:name=".service.pilot.PilotService"
+            android:exported="false"
+            android:label="@string/pilot_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/pilot" />
+        </service>
 
         <!-- A Friday NFC tag touched: toggles its mode, even with Friday closed. -->
         <activity
@@ -180,6 +234,16 @@
                 <action android:name="android.intent.action.TIME_SET" />
             </intent-filter>
         </receiver>
+
+        <!-- "Готово" / "Не напоминать о таком" on something Friday brought up. -->
+        <receiver
+            android:name=".service.proactive.ProactiveReceiver"
+            android:exported="false" />
+
+        <!-- "Готово" / "Позже" on an errand's notification. -->
+        <receiver
+            android:name=".service.ErrandActionReceiver"
+            android:exported="false" />
 
         <!-- Mode schedules: fires a mode at its time, re-books after reboot or a clock change. -->
         <receiver

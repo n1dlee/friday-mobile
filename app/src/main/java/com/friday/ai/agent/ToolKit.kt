@@ -64,10 +64,15 @@ object ToolKit {
             )
         ),
         PLANS(
-            setOf("create_event", "move_event", "create_note", "remind_near_place"),
+            setOf(
+                "calendar_lookup", "create_event", "move_event", "cancel_event", "create_note", "notes",
+                "remind_near_place", "errands"
+            ),
             listOf(
-                "календар", "встреч", "событи", "перенес", "заметк", "запиш", "напомн", "напоминани", "calendar",
-                "meeting", "event", "note", "remind", "reschedule"
+                "календар", "встреч", "событи", "перенес", "заметк", "запиш", "сохран",
+                "расписан", "планы", "свобод", "занят", "купить", "покупок", "schedule", "plans", "busy", "free", "buy",
+                "напомн", "напоминани", "calendar",
+                "meeting", "event", "note", "remind", "reschedule", "save"
             )
         ),
         INFO(
@@ -77,14 +82,27 @@ object ToolKit {
                 "rain", "nearby", "nearest", "briefing", "missed"
             )
         ),
-        MODES(setOf("run_mode"), listOf("режим", "mode"))
+        MODES(setOf("run_mode"), listOf("режим", "mode")),
+        APPS(
+            setOf("use_app"),
+            listOf(
+                "нажми", "нажат", "тапни", "лайк", "пролист", "прокрут", "закаж", "опублик", "запост", "комментар",
+                "подпиш", "отпиш", "корзин", "приложени", "пилот",
+                "tap", "click", "scroll", "like", "order", "post", "pilot"
+            )
+        ),
+        MEMORY(setOf("remember", "forget"), listOf("запомн", "забуд", "remember", "forget")),
+        SCREEN(
+            setOf("read_screen"),
+            listOf("экран", "скрин", "это", "эту", "эти", "здесь", "тут", "screen", "this", "here")
+        )
     }
 
     /** The tool the model calls to get the phone's tools. */
     const val ESCALATE = "use_phone"
 
-    /** What any kit carries: looking things up and arithmetic. */
-    val LIGHT_TOOLS = setOf("web_search", "calculate")
+    /** What any kit carries: looking things up — on the web and in memory — and arithmetic. */
+    val LIGHT_TOOLS = setOf("web_search", "recall", "calculate")
 
     /**
      * Verbs that ask for something to be done, as stems: "включи",
@@ -100,9 +118,15 @@ object ToolKit {
         "take", "find", "read", "reply", "check", "message", "dial", "skip", "mute"
     )
 
+    /** What [text] is about, by its words. */
+    fun groups(text: String): Set<Group> {
+        val words = SpokenText.normalise(text).split(' ').filter { it.isNotBlank() }
+        return Group.entries.filter { g -> words.any { w -> g.stems.any { w.startsWith(it) } } }.toSet()
+    }
+
     fun forText(text: String): Kit {
         val words = SpokenText.normalise(text).split(' ').filter { it.isNotBlank() }
-        val groups = Group.entries.filter { g -> words.any { w -> g.stems.any { w.startsWith(it) } } }.toSet()
+        val groups = groups(text)
         val acts = words.any { w -> actionVerbs.any { w.startsWith(it) } }
         return when {
             groups.isNotEmpty() -> Kit.Focused(groups)

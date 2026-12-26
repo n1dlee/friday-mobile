@@ -94,6 +94,16 @@ object SettingsScreens {
         /** The fallback: the settings app itself. */
         ROOT(Settings.ACTION_SETTINGS, "настройки",
             listOf("настройки", "настройка", "settings"));
+
+        /** The same in English: "mobile data", "do not disturb"; the names of technologies are already that. */
+        val labelEn: String
+            get() = when (this) {
+                NFC, VPN -> name
+                WIFI -> "Wi-Fi"
+                BLUETOOTH -> "Bluetooth"
+                ROOT -> "system"
+                else -> name.lowercase().replace('_', ' ')
+            }
     }
 
     /**

@@ -94,6 +94,8 @@ class VoiceConversation(
      */
     fun onWake(heard: String, continuing: Boolean = false, lead: FloatArray? = null) {
         scope.launch {
+            // Said while Pilot was at work: "Пятница" is how it is stopped.
+            commands.stopWork()
             // The owner called: their session, which may light the lock screen.
             io.overlay.begin(userInitiated = true)
             val mine = ++turn
@@ -273,7 +275,7 @@ class VoiceConversation(
             }
             return
         }
-        val reply = spokenReply(outcome)
+        val reply = spokenReply(outcome, russian)
         session.log(text, reply, command::class.simpleName)
         session.mirror(text, reply)
         if (mine == turn) speakAndContinue(mine, reply, allowFollowUp = !last)
@@ -286,11 +288,11 @@ class VoiceConversation(
     private suspend fun offlineTurn(mine: Int) {
         val modelPath = io.wake.modelPath
         if (modelPath == null) {
-            speakAndContinue(mine, OfflineCommands.offlineRefusal(true), allowFollowUp = false)
+            speakAndContinue(mine, OfflineCommands.offlineRefusal(session.russian()), allowFollowUp = false)
             return
         }
         io.overlay.listening()
-        val heard = io.offline.listenForCommand(modelPath)
+        val heard = io.offline.listenForCommand(modelPath, gate.commandCheck())
         when {
             mine != turn -> Unit
             heard.isNullOrBlank() -> io.overlay.dismiss()
@@ -298,14 +300,33 @@ class VoiceConversation(
         }
     }
 
+    @Suppress("ReturnCount") // an answer, a goodbye, a question for the phone's model, a refusal
     private suspend fun runOffline(mine: Int, heard: String) {
         io.overlay.processing(heard)
-        val command = commands.route(heard)
-        if (!OfflineCommands.isOfflineCapable(command)) {
-            speakAndContinue(mine, OfflineCommands.offlineRefusal(true), allowFollowUp = false)
+        val russian = session.russian()
+        // "Отправить SMS?" is asked and answered without a network just the same.
+        commands.answerPending(heard, russian)?.let {
+            speakAndContinue(mine, it, allowFollowUp = commands.awaitsMore())
             return
         }
-        val reply = spokenReply(commands.execute(command, session.russian()))
+        if (ConversationControl.isFarewell(heard)) {
+            endConversation()
+            return
+        }
+        val command = OfflineCommands.route(heard, commands::route)
+        if (command is CommandResult.ChatMessage && answers.worksOffline()) {
+            io.overlay.source(if (russian) "ИИ на телефоне" else "AI on the phone")
+            when (val r = answers.answer(command.text)) {
+                is SpokenAnswer.Result.Finished -> if (mine == turn) afterSpeaking(mine, r.response, r.followUp)
+                is SpokenAnswer.Result.Failed -> if (mine == turn) speakAndContinue(mine, r.message, false)
+            }
+            return
+        }
+        if (!OfflineCommands.isOfflineCapable(command)) {
+            speakAndContinue(mine, OfflineCommands.offlineRefusal(russian), allowFollowUp = false)
+            return
+        }
+        val reply = spokenReply(commands.execute(command, russian), russian)
         session.log(heard, reply, command::class.simpleName)
         speakAndContinue(mine, reply, allowFollowUp = true)
     }
@@ -350,6 +371,7 @@ class VoiceConversation(
      */
     /** The owner closed the panel: stop talking and listening; what was done stays done. */
     fun close() {
+        commands.stopWork()
         scope.launch {
             io.transcriber.requestStop()
             endConversation()
@@ -380,10 +402,14 @@ internal fun sourceLabel(command: CommandResult, learned: Boolean, russian: Bool
     }
 
 /** What a spoken turn makes of an outcome that is not plain conversation. */
-private fun spokenReply(outcome: CommandExecutor.Outcome): String = when (outcome) {
+internal fun spokenReply(outcome: CommandExecutor.Outcome, russian: Boolean): String = when (outcome) {
     is CommandExecutor.Outcome.Reply -> outcome.text
     is CommandExecutor.Outcome.Conversation -> outcome.text
-    CommandExecutor.Outcome.NeedsScreen -> "Screen analysis available in the app"
-    is CommandExecutor.Outcome.NeedsFile -> "File analysis available in the app"
+    CommandExecutor.Outcome.NeedsScreen ->
+        if (russian) "Чтобы видеть экран, мне нужно быть цифровым помощником телефона: Настройки → Доступы."
+        else "To see the screen I need to be the phone's digital assistant: Settings → Access."
+    is CommandExecutor.Outcome.NeedsFile ->
+        if (russian) "Файл выберите в чате: откройте меня и напишите «проанализируй файл»."
+        else "Pick the file in the chat: open me and type \"analyze file\"."
     CommandExecutor.Outcome.Silent -> ""
 }

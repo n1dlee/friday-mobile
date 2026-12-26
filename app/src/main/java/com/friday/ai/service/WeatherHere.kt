@@ -1,16 +1,9 @@
 package com.friday.ai.service
 
-import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.Location
-import android.location.LocationManager
-import android.os.Build
-import android.os.CancellationSignal
 import android.util.Log
-import androidx.core.content.ContextCompat
 import com.friday.ai.core.WeatherReport
 import com.friday.ai.data.local.dao.UserPreferenceDao
 import com.friday.ai.data.local.entity.UserPreferenceEntity
@@ -18,10 +11,7 @@ import com.friday.ai.data.remote.WeatherApiService
 import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
 
 /**
  * Weather for where the user is.
@@ -35,7 +25,8 @@ import kotlin.coroutines.resume
 class WeatherHere(
     private val context: Context,
     private val api: WeatherApiService,
-    private val prefDao: UserPreferenceDao
+    private val prefDao: UserPreferenceDao,
+    private val location: PhoneLocation = PhoneLocation(context)
 ) {
 
     companion object {
@@ -115,7 +106,7 @@ class WeatherHere(
             ?: cityOfZone(ZoneId.systemDefault())?.let { api.geocode(it, russian) }
 
     private suspend fun here(russian: Boolean): WeatherApiService.Place? {
-        val fix = lastFix() ?: freshFix() ?: return null
+        val fix = location.last(MAX_FIX_AGE_MS) ?: location.fresh(FIX_TIMEOUT_MS) ?: return null
         val name = withContext(Dispatchers.IO) { cityAt(fix, russian) }
             ?: if (russian) "вашем районе" else "your area"
         return WeatherApiService.Place(name, fix.latitude, fix.longitude)
@@ -130,47 +121,5 @@ class WeatherHere(
     } catch (e: Exception) {
         Log.w(TAG, "No city name for the fix: ${e.message}")
         null
-    }
-
-    private fun locationAllowed(): Boolean =
-        listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-            .any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
-
-    /**
-     * A new network fix when no recent one exists (Android 11+). Coarse is
-     * enough for a city, and the network provider answers in a second or two
-     * without waking GPS.
-     */
-    @SuppressLint("MissingPermission")
-    private suspend fun freshFix(): Location? {
-        if (!locationAllowed() || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val provider = LocationManager.NETWORK_PROVIDER.takeIf { lm.isProviderEnabled(it) } ?: return null
-        return withTimeoutOrNull(FIX_TIMEOUT_MS) {
-            suspendCancellableCoroutine { cont ->
-                val cancel = CancellationSignal()
-                cont.invokeOnCancellation { cancel.cancel() }
-                runCatching {
-                    lm.getCurrentLocation(provider, cancel, context.mainExecutor) { cont.resume(it) }
-                }.onFailure { cont.resume(null) }
-            }
-        }
-    }
-
-    /** The newest recent fix any provider has; no GPS is woken for it. */
-    @SuppressLint("MissingPermission")
-    private fun lastFix(): Location? {
-        if (!locationAllowed()) return null
-        return try {
-            val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-            val now = System.currentTimeMillis()
-            lm.getProviders(true)
-                .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
-                .filter { now - it.time < MAX_FIX_AGE_MS }
-                .maxByOrNull { it.time }
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not read location: ${e.message}")
-            null
-        }
     }
 }

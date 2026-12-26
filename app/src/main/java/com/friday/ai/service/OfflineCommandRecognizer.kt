@@ -3,114 +3,101 @@ package com.friday.ai.service
 import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.util.Log
+import com.friday.ai.core.CommandRouter
+import com.friday.ai.core.Network
 import com.friday.ai.core.OfflineCommands
-import com.friday.ai.core.PcmAudio
+import com.friday.ai.core.RollingAudio
+import com.friday.ai.core.audio.SpeechEndpointer
+import com.friday.ai.domain.model.CommandResult
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
 
 /**
- * Understands a handful of device commands with no network.
+ * Hears commands with no network, on the wake word's own model.
  *
- * Uses the same on-device model as the wake word, but with a grammar of
- * command phrases instead of just the assistant's name. Accuracy comes from
- * the grammar being closed: the decoder picks among known phrases rather than
- * guessing at open speech, which is what makes this usable from a model small
- * enough to ship.
+ * Two ears listen to the same words: one writes down free speech, so a note,
+ * a message or "таймер на двадцать пять минут" can be said at all; the other
+ * only knows a short list of phrases, and is the surer one for those. Which
+ * to believe is decided by which makes sense as a command.
  */
-class OfflineCommandRecognizer(private val context: Context) {
+class OfflineCommandRecognizer(
+    private val context: Context,
+    /** The wake word's model, when it is already loaded; it takes seconds to load again. */
+    private val loaded: () -> Model? = { null },
+    private val route: (String) -> CommandResult = CommandRouter()::route
+) {
 
     private companion object {
         const val TAG = "OfflineCommands"
-        const val SAMPLE_RATE = 16000
+        const val SAMPLE_RATE = 16_000
         const val CHANNEL = AudioFormat.CHANNEL_IN_MONO
         const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
-        const val SILENCE_THRESHOLD = 250.0
-        const val SILENCE_DURATION_MS = 900L
-        const val MAX_RECORD_MS = 6000L
-        const val LEAD_IN_MS = 3500L
+        const val SPEECH_LEVEL = 250.0
+        const val MIN_BUFFER = 4_096
+        const val MAX_SAMPLES = (SAMPLE_RATE * SpeechEndpointer.MAX_MS / 1_000).toInt()
     }
 
     /** True when there's no usable internet, so Whisper would fail anyway. */
-    fun isOffline(): Boolean = try {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
-        caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    } catch (e: Exception) {
-        Log.w(TAG, "Could not read connectivity: ${e.message}")
-        false
-    }
+    fun isOffline(): Boolean = Network.offline(context)
 
     /**
-     * Records and decodes one command against the offline grammar.
-     * @return the recognised phrase, or null if nothing usable was heard.
+     * Records and decodes one command.
+     *
+     * @param speakerCheck whether the voice is the owner's. Calls and messages
+     *   work offline too, so they are guarded here as they are online.
+     * @return what was said, or null if nothing usable was, or by someone else
      */
-    suspend fun listenForCommand(modelPath: String): String? = withContext(Dispatchers.IO) {
-        var model: Model? = null
-        var recognizer: Recognizer? = null
-        var audioRecord: AudioRecord? = null
-
-        try {
-            model = Model(modelPath)
-            val grammar = JSONArray(OfflineCommands.GRAMMAR + "[unk]").toString()
-            recognizer = Recognizer(model, SAMPLE_RATE.toFloat(), grammar)
-
-            val bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
-                .coerceAtLeast(4096)
-            audioRecord = openVoiceRecord(SAMPLE_RATE, bufferSize, TAG) ?: return@withContext null
-
-            audioRecord.startRecording()
-            val buffer = ShortArray(bufferSize / 2)
-            val chunkMs = (buffer.size * 1000L) / SAMPLE_RATE
-
-            var totalMs = 0L
-            var silenceMs = 0L
-            var heardSpeech = false
-
-            while (totalMs < MAX_RECORD_MS) {
-                val read = audioRecord.read(buffer, 0, buffer.size)
-                if (read <= 0) break
-                totalMs += chunkMs
-
-                val energy = PcmAudio.rms(buffer, read)
-                if (energy > SILENCE_THRESHOLD) {
-                    heardSpeech = true
-                    silenceMs = 0
-                } else if (heardSpeech) {
-                    silenceMs += chunkMs
-                    if (silenceMs >= SILENCE_DURATION_MS) break
-                } else if (totalMs >= LEAD_IN_MS) {
-                    // Nobody spoke; don't hold the mic open pointlessly.
-                    break
-                }
-
-                val bytes = PcmAudio.toLittleEndian(buffer, read)
-                recognizer.acceptWaveForm(bytes, bytes.size)
+    suspend fun listenForCommand(modelPath: String, speakerCheck: ((FloatArray) -> Boolean)? = null): String? =
+        withContext(Dispatchers.IO) {
+            val shared = loaded()
+            val model = shared ?: try {
+                Model(modelPath)
+            } catch (e: IOException) {
+                Log.e(TAG, "No model: ${e.message}")
+                return@withContext null
             }
+            try {
+                listen(model, speakerCheck)
+            } catch (e: Exception) {
+                Log.e(TAG, "Offline recognition failed: ${e.message}")
+                null
+            } finally {
+                if (shared == null) model.close()
+            }
+        }
 
-            audioRecord.stop()
-            if (!heardSpeech) return@withContext null
-
-            val text = JSONObject(recognizer.finalResult).optString("text", "").trim()
-            // "[unk]" means the decoder matched nothing in the grammar.
-            val cleaned = text.replace("[unk]", "").replace(Regex("\\s+"), " ").trim()
-
-            cleaned.ifBlank { null }?.also { Log.i(TAG, "Offline heard ${it.length} characters") }
-        } catch (e: Exception) {
-            Log.e(TAG, "Offline recognition failed: ${e.message}")
-            null
+    private fun listen(model: Model, speakerCheck: ((FloatArray) -> Boolean)?): String? {
+        val size = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING).coerceAtLeast(MIN_BUFFER)
+        val record = openVoiceRecord(SAMPLE_RATE, size, TAG) ?: return null
+        val phrases = Recognizer(model, SAMPLE_RATE.toFloat(), JSONArray(OfflineCommands.GRAMMAR + "[unk]").toString())
+        val free = WordFollower.open(model)
+        try {
+            val end = SpeechEndpointer(ceiling = SPEECH_LEVEL)
+            val voice = RollingAudio(MAX_SAMPLES)
+            val buffer = ShortArray(size / 2)
+            record.startRecording()
+            while (end.end == null) {
+                val read = record.read(buffer, 0, buffer.size)
+                if (read <= 0) break
+                end.push(buffer, read)
+                free?.feed(buffer, read, end)
+                phrases.acceptWaveForm(buffer, read)
+                voice.append(buffer, read)
+            }
+            record.stop()
+            if (!end.usable || speakerCheck?.invoke(voice.snapshot()) == false) return null
+            val phrase = VoskResults.text(phrases.finalResult).replace("[unk]", "").trim()
+            return OfflineCommands.choose(free?.heard(), phrase, route)
+                ?.also { Log.i(TAG, "Offline heard ${it.length} characters") }
         } finally {
-            audioRecord.stopAndRelease(TAG)
-            runCatching { recognizer?.close() }
-            runCatching { model?.close() }
+            record.stopAndRelease(TAG)
+            free?.close()
+            phrases.close()
         }
     }
-
-
 }

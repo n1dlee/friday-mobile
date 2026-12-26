@@ -9,7 +9,9 @@ import com.friday.ai.data.local.dao.ErrandDao
 import com.friday.ai.data.local.dao.MemoryDao
 import com.friday.ai.data.local.dao.ModeDao
 import com.friday.ai.data.local.dao.ModeScheduleDao
+import com.friday.ai.data.local.dao.NoteDao
 import com.friday.ai.data.local.dao.NotificationDao
+import com.friday.ai.data.local.dao.PromiseDao
 import com.friday.ai.data.local.dao.SessionSummaryDao
 import com.friday.ai.data.local.dao.UserPreferenceDao
 import com.friday.ai.data.local.entity.ChatMessageEntity
@@ -20,7 +22,9 @@ import com.friday.ai.data.local.entity.ModeEventEntity
 import com.friday.ai.data.local.entity.ModeRunEntity
 import com.friday.ai.data.local.entity.ModeScheduleEntity
 import com.friday.ai.data.local.entity.MemoryEntity
+import com.friday.ai.data.local.entity.NoteEntity
 import com.friday.ai.data.local.entity.NotificationEntity
+import com.friday.ai.data.local.entity.PromiseEntity
 import com.friday.ai.data.local.entity.SessionSummaryEntity
 import com.friday.ai.data.local.entity.UserPreferenceEntity
 
@@ -36,12 +40,15 @@ import com.friday.ai.data.local.entity.UserPreferenceEntity
         ModeEntity::class,
         ModeScheduleEntity::class,
         ModeRunEntity::class,
-        ModeEventEntity::class
+        ModeEventEntity::class,
+        NoteEntity::class,
+        PromiseEntity::class
     ],
-    version = 10,
+    version = 12,
     // Exported so Room can verify the hand-written migrations.
     exportSchema = true
 )
+@Suppress("TooManyFunctions") // one per table's DAO
 abstract class FridayDatabase : RoomDatabase() {
     abstract fun chatMessageDao(): ChatMessageDao
     abstract fun userPreferenceDao(): UserPreferenceDao
@@ -53,4 +60,6 @@ abstract class FridayDatabase : RoomDatabase() {
     abstract fun backupDao(): BackupDao
     abstract fun modeDao(): ModeDao
     abstract fun modeScheduleDao(): ModeScheduleDao
+    abstract fun noteDao(): NoteDao
+    abstract fun promiseDao(): PromiseDao
 }

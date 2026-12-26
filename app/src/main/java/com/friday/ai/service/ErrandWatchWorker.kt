@@ -1,18 +1,8 @@
 package com.friday.ai.service
 
-import android.Manifest
-import android.annotation.SuppressLint
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.pm.PackageManager
 import android.location.Location
-import android.location.LocationManager
-import android.os.Build
 import android.util.Log
-import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -22,6 +12,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.friday.ai.core.ErrandPlaces
 import com.friday.ai.data.local.dao.ErrandDao
+import com.friday.ai.data.local.dao.UserPreferenceDao
+import com.friday.ai.data.local.entity.ErrandEntity
 import com.friday.ai.data.remote.NearbyPlacesService
 import java.util.concurrent.TimeUnit
 
@@ -42,8 +34,6 @@ class ErrandWatchWorker(
     companion object {
         private const val TAG = "ErrandWatch"
         private const val WORK_NAME = "friday_errand_watch"
-        const val CHANNEL_ID = "friday_errands"
-        private const val NOTIFICATION_BASE_ID = 3000
 
         /** Frequent enough to be useful, rare enough not to drain the battery. */
         private const val INTERVAL_MINUTES = 20L
@@ -53,6 +43,7 @@ class ErrandWatchWorker(
 
         /** A fix older than this says nothing about where you are now. */
         private const val MAX_FIX_AGE_MS = 15L * 60 * 1000
+        private const val FIX_TIMEOUT_MS = 10_000L
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<ErrandWatchWorker>(
@@ -80,23 +71,30 @@ class ErrandWatchWorker(
     override suspend fun doWork(): Result {
         val errandDao: ErrandDao = org.koin.java.KoinJavaComponent.get(ErrandDao::class.java)
 
-        val errands = runCatching { errandDao.active() }.getOrDefault(emptyList())
-        if (errands.isEmpty()) {
+        if (runCatching { errandDao.openCount() }.getOrDefault(0) == 0) {
             // Nothing to watch for — stop burning cycles until there is.
             cancel(applicationContext)
             return Result.success()
         }
+        // All put off for later: the watch goes on, there is just nothing to say yet.
+        val errands = runCatching { errandDao.active() }.getOrDefault(emptyList())
+        if (errands.isEmpty()) return Result.success()
 
-        if (!hasLocationPermission()) {
-            Log.w(TAG, "No location permission; skipping")
-            return Result.success()
+        val location = PhoneLocation(applicationContext)
+        if (!PhoneLocation.allowedInBackground(applicationContext)) {
+            Log.w(TAG, "Location isn't allowed all the time; errands can only be noticed with Friday open")
         }
 
-        val fix = lastKnownLocation() ?: run {
+        val fix = location.last(MAX_FIX_AGE_MS) ?: location.fresh(FIX_TIMEOUT_MS) ?: run {
             Log.i(TAG, "No recent location fix")
             return Result.success()
         }
 
+        promptForNearest(errands, fix, errandDao)
+        return Result.success()
+    }
+
+    private suspend fun promptForNearest(errands: List<ErrandEntity>, fix: Location, errandDao: ErrandDao) {
         val places: NearbyPlacesService =
             org.koin.java.KoinJavaComponent.get(NearbyPlacesService::class.java)
         val now = System.currentTimeMillis()
@@ -111,76 +109,14 @@ class ErrandWatchWorker(
             if (nearby.isEmpty()) continue
 
             val nearest = nearby.first()
-            notifyNearby(errand.id, errand.what, nearest.distanceMeters, nearby.size)
+            val prefs: UserPreferenceDao = org.koin.java.KoinJavaComponent.get(UserPreferenceDao::class.java)
+            val russian = (prefs.get("prefer_russian") ?: "true") == "true"
+            ErrandNotification.show(applicationContext, errand, nearest, nearby.size, russian)
             runCatching { errandDao.markNotified(errand.id, now) }
 
             // One prompt at a time; being told about three errands at once in
             // the street is noise, not help.
             break
         }
-
-        return Result.success()
-    }
-
-    private fun hasLocationPermission(): Boolean =
-        ContextCompat.checkSelfPermission(
-            applicationContext, Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(
-                applicationContext, Manifest.permission.ACCESS_COARSE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-
-    /**
-     * Uses the last known fix rather than requesting a new one: waking the GPS
-     * every twenty minutes would be a real battery cost for a feature that
-     * only needs rough position.
-     */
-    @SuppressLint("MissingPermission")
-    private fun lastKnownLocation(): Location? = try {
-        val lm = applicationContext
-            .getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val now = System.currentTimeMillis()
-        lm.getProviders(true)
-            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
-            .filter { now - it.time < MAX_FIX_AGE_MS }
-            .maxByOrNull { it.time }
-    } catch (e: Exception) {
-        Log.w(TAG, "Could not read location: ${e.message}")
-        null
-    }
-
-    private fun notifyNearby(errandId: Long, what: String, meters: Int, count: Int) {
-        val manager = applicationContext
-            .getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID, "Errand reminders", NotificationManager.IMPORTANCE_DEFAULT
-                ).apply { description = "Reminders when you're near a useful place" }
-            )
-        }
-
-        val text = ErrandPlaces.nearbyPrompt(what, meters, count, russian = true)
-
-        val open = applicationContext.packageManager
-            .getLaunchIntentForPackage(applicationContext.packageName)
-        val pending = PendingIntent.getActivity(
-            applicationContext, errandId.toInt(), open,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        manager.notify(
-            NOTIFICATION_BASE_ID + errandId.toInt(),
-            NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-                .setContentTitle("Friday")
-                .setContentText(text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setSmallIcon(android.R.drawable.ic_dialog_map)
-                .setContentIntent(pending)
-                .setAutoCancel(true)
-                .build()
-        )
-        Log.i(TAG, "Prompted about an errand — nearest ${meters}m")
     }
 }
