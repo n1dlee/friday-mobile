@@ -34,6 +34,8 @@ class CommandRouter(private val now: () -> java.time.LocalDateTime = java.time.L
         Regex("(?:проанализируй|анализируй|analyze|analyse)\\s+(?:файл|file)(?:\\s+(.+))?", RegexOption.IGNORE_CASE)
     )
 
+    private val pilotPattern = Regex("^(?:пилот|pilot)[,:]?\\s+(.+)$", RegexOption.IGNORE_CASE)
+
     private val timerPatterns = listOf(
         Regex("(?:поставь таймер|таймер|засеки|set (?:a )?timer|timer)\\s+(?:на|for)?\\s*(\\d+)\\s*(?:мин(?:ут)?|min(?:ute)?s?)", RegexOption.IGNORE_CASE),
         Regex("(?:поставь таймер|таймер|засеки|set (?:a )?timer|timer)\\s+(?:на|for)?\\s*(\\d+)\\s*(?:сек(?:унд)?|sec(?:ond)?s?)", RegexOption.IGNORE_CASE)
@@ -221,6 +223,8 @@ class CommandRouter(private val now: () -> java.time.LocalDateTime = java.time.L
             if (p.containsMatchIn(trimmed)) return CommandResult.ToggleFlashlight
         }
 
+        // "Пилот, пролистай вниз и поставь лайк": to the app on screen, no guessing what kind of request it is.
+        pilotPattern.find(trimmed)?.let { return CommandResult.UseApp(it.groupValues[1].trim(), app = null) }
         // Before chats, which also claim "прочитай …".
         NoteRequest.parse(trimmed)?.let { return it }
         ErrandRequest.parse(trimmed)?.let { return it }

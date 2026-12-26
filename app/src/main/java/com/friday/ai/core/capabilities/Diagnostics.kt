@@ -41,6 +41,9 @@ object Diagnostics {
         /** Showing over the lock screen. */
         FULL_SCREEN,
 
+        /** Pilot's switch in Accessibility settings. */
+        PILOT,
+
         /** Android taking permissions back from an app that isn't opened. */
         KEEP_PERMISSIONS,
 

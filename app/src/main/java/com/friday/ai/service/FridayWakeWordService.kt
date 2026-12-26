@@ -14,6 +14,7 @@ import com.friday.ai.data.local.dao.ChatMessageDao
 import com.friday.ai.data.local.dao.UserPreferenceDao
 import com.friday.ai.data.remote.GroqApiService
 import com.friday.ai.service.messages.Announcer
+import com.friday.ai.service.pilot.PilotAssistant
 import com.friday.ai.core.MediaControls
 import com.friday.ai.service.voice.AudioFocusHold
 import com.friday.ai.service.voice.CallWatcher
@@ -245,6 +246,10 @@ class FridayWakeWordService : Service() {
             session = session
         )
         wake.onWake = { heard, continuing, audio -> conversation.onWake(heard, continuing, audio) }
+        // While Pilot works nothing is being said or recorded, so "Пятница" can be heard — and stops it.
+        get<PilotAssistant>(PilotAssistant::class.java).onWorking = {
+            if (wakeWordOn && overlayShowing()) wake.listen()
+        }
         // The panel's close button and the lock screen's "Завершить" end the conversation itself.
         com.friday.ai.service.voice.VoiceUi.onClose = { conversation.close() }
         overlay.onDismissed = {

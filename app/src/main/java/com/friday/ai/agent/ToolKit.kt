@@ -83,6 +83,14 @@ object ToolKit {
             )
         ),
         MODES(setOf("run_mode"), listOf("режим", "mode")),
+        APPS(
+            setOf("use_app"),
+            listOf(
+                "нажми", "нажат", "тапни", "лайк", "пролист", "прокрут", "закаж", "опублик", "запост", "комментар",
+                "подпиш", "отпиш", "корзин", "приложени", "пилот",
+                "tap", "click", "scroll", "like", "order", "post", "pilot"
+            )
+        ),
         MEMORY(setOf("remember", "forget"), listOf("запомн", "забуд", "remember", "forget")),
         SCREEN(
             setOf("read_screen"),

@@ -186,6 +186,15 @@ object AgentTools {
         tool("open_app", "Open an app by name. For the camera use camera, for recording voice_recorder.") {
             string("name", "app name", required = true)
         },
+        tool(
+            "use_app",
+            "Do something inside an app by its own buttons, when no other tool does it: like a post, order a taxi, " +
+                "change a setting deep in an app. Friday looks at the screen, taps and types, and asks the user before " +
+                "anything is sent, paid or deleted. Not for banking or passwords."
+        ) {
+            string("task", "the whole request in the user's words, self-contained", required = true)
+            string("app", "the app's name, if known")
+        },
         tool("flashlight", "Turn the flashlight on or off.") {
             enum("state", setOf("on", "off", "toggle"), required = true)
         },
@@ -315,6 +324,7 @@ object AgentTools {
             "weather" -> command(
                 CommandResult.Weather(a.optString("place"), (a.optInt("day_offset") ?: 0).coerceIn(0, MAX_DAY_OFFSET))
             )
+            "use_app" -> command(CommandResult.UseApp(a.string("task"), a.optString("app")))
             "open_app" -> command(CommandResult.OpenApp(a.string("name"), packageHint = null))
             "flashlight" -> command(
                 when (a.optString("state")?.lowercase()) {

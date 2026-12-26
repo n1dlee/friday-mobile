@@ -193,6 +193,9 @@ internal fun rememberFixer(onOpenSettings: () -> Unit, onChanged: () -> Unit): (
             Fix.ASSISTANT -> com.friday.ai.ui.openDefaultAssistantSettings(context)
             Fix.FULL_SCREEN -> openFullScreenSettings(context)
             Fix.KEEP_PERMISSIONS -> context.openAppDetails()
+            Fix.PILOT -> context.startActivity(
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
             // Android refuses "all the time" outright until ordinary location is there.
             Fix.BACKGROUND_LOCATION ->
                 request.launch(permissionsFor(if (PhoneLocation.allowed(context)) fix else Fix.LOCATION))

@@ -117,7 +117,8 @@ val appModule = module {
             androidContext(), get(), get(), get(),
             sms = com.friday.ai.core.people.SmsConfirmation(
                 com.friday.ai.service.messages.AndroidSms(androidContext())
-            )
+            ),
+            sender = get<com.friday.ai.service.pilot.PilotShortcuts>()
         )
     }
     single { com.friday.ai.core.MediaSearch(androidContext(), get(), get(), get()) }
@@ -136,7 +137,8 @@ val appModule = module {
     }
     single {
         com.friday.ai.command.PhoneActions(
-            get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), people = get()
+            get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), people = get(), pilot = get(),
+            shortcuts = get()
         )
     }
     single {
@@ -233,6 +235,12 @@ val appModule = module {
     single { FridayMemory(get(), get(), get(), get(), get(), get(), promises = get()) }
     single { com.friday.ai.service.capture.ScreenCapture(androidContext()) }
     single { com.friday.ai.service.assistant.ScreenReader(androidContext()) }
+    single { com.friday.ai.service.pilot.PilotShortcuts(androidContext()) }
+    single {
+        com.friday.ai.service.pilot.PilotAssistant(
+            androidContext(), com.friday.ai.service.pilot.PilotMindGroq(get(), get(), get())
+        )
+    }
     single { com.friday.ai.service.assistant.ScreenAssistant(get(), get(), get(), get()) }
     single { FileAnalyzer(androidContext()) }
 

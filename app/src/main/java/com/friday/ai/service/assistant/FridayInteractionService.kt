@@ -57,12 +57,13 @@ class FridayInteractionService : VoiceInteractionService() {
     }
 
     override fun onShutdown() {
-        running = null
+        // Android may bind a new one before the old is gone.
+        if (running === this) running = null
         super.onShutdown()
     }
 
     override fun onDestroy() {
-        running = null
+        if (running === this) running = null
         scope.cancel()
         super.onDestroy()
     }

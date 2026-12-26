@@ -94,6 +94,8 @@ class VoiceConversation(
      */
     fun onWake(heard: String, continuing: Boolean = false, lead: FloatArray? = null) {
         scope.launch {
+            // Said while Pilot was at work: "Пятница" is how it is stopped.
+            commands.stopWork()
             // The owner called: their session, which may light the lock screen.
             io.overlay.begin(userInitiated = true)
             val mine = ++turn
@@ -351,6 +353,7 @@ class VoiceConversation(
      */
     /** The owner closed the panel: stop talking and listening; what was done stays done. */
     fun close() {
+        commands.stopWork()
         scope.launch {
             io.transcriber.requestStop()
             endConversation()

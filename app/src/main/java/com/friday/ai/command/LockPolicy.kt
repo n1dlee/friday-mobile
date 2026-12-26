@@ -61,6 +61,7 @@ object LockPolicy {
 
     /** Reaches other people, or reads out what they wrote. */
     fun personal(command: CommandResult): Boolean = when (command) {
+        is CommandResult.UseApp,
         is CommandResult.PhoneCall, is CommandResult.SendMessage, is CommandResult.ReplyMessage,
         is CommandResult.ReadMessages, is CommandResult.Mail, CommandResult.WhatDidIMiss -> true
         // What the owner wrote down for themselves, and what is on their screen.

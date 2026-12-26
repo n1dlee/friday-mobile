@@ -13,7 +13,7 @@ class AccessPlanTest {
             microphone = true, overlay = true, notificationListener = true, postNotifications = true, contacts = true,
             phone = true, calendar = true, location = true, batteryExempt = true, dndAccess = true,
             writeSettings = true, nearbyDevices = true, sms = true, backgroundLocation = true, fullScreen = true,
-            keptPermissions = true
+            keptPermissions = true, pilot = true
         ),
         assistant = FridayCapabilities.Assistant(active = true, seesScreen = true)
     )

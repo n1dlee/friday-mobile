@@ -7,11 +7,15 @@ import com.friday.ai.core.DeviceController
 import com.friday.ai.core.MediaControls
 import com.friday.ai.core.MediaLauncher
 import com.friday.ai.core.MediaSearch
+import com.friday.ai.core.Radio
 import com.friday.ai.core.people.Caller
 import com.friday.ai.core.people.Messenger
 import com.friday.ai.service.messages.MessageAssistant
 import com.friday.ai.data.local.dao.UserPreferenceDao
 import com.friday.ai.domain.model.CommandResult
+import com.friday.ai.domain.model.DeviceAction
+import com.friday.ai.service.pilot.PilotAssistant
+import com.friday.ai.service.pilot.PilotShortcuts
 import java.time.LocalDateTime
 import java.time.LocalTime
 
@@ -30,24 +34,35 @@ class PhoneActions(
     private val caller: Caller,
     private val messages: MessageAssistant,
     /** Holds a "кого именно?" for calls and messages alike. */
-    private val people: com.friday.ai.core.people.PeopleDirectory? = null
+    private val people: com.friday.ai.core.people.PeopleDirectory? = null,
+    /** Uses apps by their buttons; null or switched off, those requests say how to turn it on. */
+    private val pilot: PilotAssistant? = null,
+    private val shortcuts: PilotShortcuts? = null
 ) {
 
     /** The answer to "кого именно?" or to "Отправить SMS…?", carried out; null when [text] is neither. */
     suspend fun answerPending(text: String, russian: Boolean): String? =
-        people?.answerPending(text) ?: messenger.answerPending(text, russian)
+        pilot?.answerPending(text, russian) ?: people?.answerPending(text) ?: messenger.answerPending(text, russian)
 
     /** Forgets questions that got no answer; true when one was waiting. */
     fun dropPending(): Boolean {
         val asked = people?.drop() == true
+        pilot?.dropPending()
         return messenger.dropPending() || asked
     }
 
     /** A message is written but not sent: which person, or whether at all, is still to be answered. */
     val asking: Boolean get() = people?.asking == true || messenger.asking || messages.asking
 
+    /** The owner is saying something else: whatever Pilot is doing stops. */
+    fun stopWork() {
+        pilot?.stop()
+    }
+
     suspend fun run(c: CommandResult.Phone, russian: Boolean): String = when (c) {
         is CommandResult.OpenApp -> apps.openApp(c.packageHint, c.appName, russian)
+        is CommandResult.UseApp -> pilot?.use(c.task, c.app, russian)
+            ?: if (russian) "Pilot недоступен." else "Pilot isn't available."
         is CommandResult.CloseApp -> apps.closeApp(c.packageHint, c.appName, russian)
         is CommandResult.PhoneCall -> caller.call(c.target, c.via, russian)
         is CommandResult.ReplyMessage -> messages.reply(c.to, c.body, russian, c.loose)
@@ -59,12 +74,24 @@ class PhoneActions(
         is CommandResult.Flashlight -> apps.setFlashlight(c.on, russian)
         is CommandResult.WebSearch -> apps.webSearch(c.query, russian)
         is CommandResult.FindNearby -> apps.findNearby(c.query, prefDao.get("maps_provider") ?: "auto", russian)
-        is CommandResult.DeviceControl -> device.perform(c.action, c.level, russian)
+        is CommandResult.DeviceControl -> switchRadio(c, russian) ?: device.perform(c.action, c.level, russian)
         is CommandResult.OpenSettings -> media.openSettings(c.phrase, russian)
         is CommandResult.OpenCamera -> media.openCamera(c.mode, russian)
         is CommandResult.RecordAudio -> media.recordAudio(russian)
         is CommandResult.MediaControl -> playback.perform(c.action, c.appHint, russian)
         is CommandResult.NowPlaying -> playback.nowPlaying(russian)
+    }
+
+    /** Wi-Fi and Bluetooth by their own switch, when Pilot is on; null for everything else, or if it didn't work. */
+    private suspend fun switchRadio(c: CommandResult.DeviceControl, russian: Boolean): String? {
+        val (radio, on) = when (c.action) {
+            DeviceAction.WIFI_ON -> Radio.WIFI to true
+            DeviceAction.WIFI_OFF -> Radio.WIFI to false
+            DeviceAction.BLUETOOTH_ON -> Radio.BLUETOOTH to true
+            DeviceAction.BLUETOOTH_OFF -> Radio.BLUETOOTH to false
+            else -> return null
+        }
+        return shortcuts?.switch(radio, on, isOn = { device.radioOn(radio) }, russian)
     }
 
     private suspend fun setAlarm(c: CommandResult.SetAlarm, russian: Boolean): String {

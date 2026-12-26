@@ -20,6 +20,7 @@ object AccessPlan {
 
     const val BASICS = "basics"
 
+    @Suppress("LongMethod") // a list, one entry per permission
     fun steps(c: FridayCapabilities): List<Step> {
         val p = c.permissions
         val basics = listOf(
@@ -73,6 +74,18 @@ object AccessPlan {
                 "Android сам забирает разрешения у приложений, которые давно не открывали, а Пятницу зовут голосом. " +
                     "Выключите «Приостанавливать работу, если приложение не используется».",
                 Fix.KEEP_PERMISSIONS, p.keptPermissions
+            ),
+            Step(
+                "pilot", "Pilot",
+                if (p.advancedProtection) {
+                    "Сейчас включена «Расширенная защита» Android: она не разрешает Pilot никому. " +
+                        "Без неё Пятница могла бы сама нажимать кнопки в приложениях."
+                } else {
+                    "Пятница сама нажимает кнопки в приложениях и спрашивает перед отправкой, покупкой и удалением. " +
+                        "Включите «Friday Pilot». Если Android пишет «Настройка ограничена»: Сведения о приложении " +
+                        "Friday → ⋮ → «Разрешить ограниченные настройки», затем вернитесь сюда."
+                },
+                Fix.PILOT, p.pilot
             )
         )
     }

@@ -59,7 +59,11 @@ data class FridayCapabilities(
         /** Full-screen notifications: the panel and the unlock screen on a locked phone. */
         val fullScreen: Boolean = false,
         /** Android won't take the permissions back when Friday's screen isn't opened for months. */
-        val keptPermissions: Boolean = false
+        val keptPermissions: Boolean = false,
+        /** Pilot is switched on in Accessibility settings. */
+        val pilot: Boolean = false,
+        /** Android's Advanced Protection is on: it allows no app like Pilot, whatever the owner chooses. */
+        val advancedProtection: Boolean = false
     )
 
     data class Integrations(

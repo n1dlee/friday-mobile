@@ -26,6 +26,9 @@ import com.friday.ai.domain.model.DeviceAction
 @Suppress("TooManyFunctions") // one small function per kind of setting
 class DeviceController(private val knobs: DeviceKnobs) {
 
+    /** Whether [radio] is on right now; null when it can't be read. */
+    fun radioOn(radio: Radio): Boolean? = knobs.radioOn(radio)
+
     companion object {
         private const val TAG = "DeviceController"
         const val BRIGHTNESS_STEP = 20

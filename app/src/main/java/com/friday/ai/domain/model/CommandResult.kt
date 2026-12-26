@@ -67,6 +67,9 @@ sealed interface CommandResult {
     }
 
     data class OpenApp(val appName: String, val packageHint: String?) : Phone
+
+    /** Something to do inside an app, by its own buttons: "поставь лайк последнему посту в инстаграме". */
+    data class UseApp(val task: String, val app: String?) : Phone
     data class CloseApp(val appName: String, val packageHint: String?) : Phone
     /** [via] is an app the user named ("по ватсапу"), or SMS for "по телефону" — the ordinary line. */
     data class PhoneCall(val target: String, val via: com.friday.ai.core.people.Channel? = null) : Phone

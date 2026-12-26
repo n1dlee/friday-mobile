@@ -22,7 +22,7 @@ object ForeignWords {
     /** What must have been asked for: it reaches people, or changes or removes something of the owner's. */
     private val guarded = setOf(
         "call", "send_message", "reply_message", "mail", "create_event", "move_event", "cancel_event",
-        "create_note", "remember", "forget", "run_mode"
+        "create_note", "remember", "forget", "run_mode", "use_app"
     )
 
     fun blocked(tool: String, said: String, heardOthers: Boolean): String? {

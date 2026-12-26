@@ -135,6 +135,9 @@ class CommandExecutor(
         return phone.dropPending()
     }
 
+    /** The owner called again or closed the panel: Pilot lets go of the phone. */
+    fun stopWork() = phone.stopWork()
+
     /** After an answer to [answerPending]: keep listening, the owner has more to say. */
     fun awaitsMore(): Boolean = messages?.takeFollowUp() == true
 

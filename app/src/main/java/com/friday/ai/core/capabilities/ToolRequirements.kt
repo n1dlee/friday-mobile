@@ -21,6 +21,7 @@ object ToolRequirements {
         CONTACTS("contacts access is off"),
         CALENDAR("calendar access is off"),
         LOCATION("location access is off"),
+        PILOT("Pilot is off (Settings → Access → Pilot)"),
         ASSISTANT("Friday isn't chosen as the phone's digital assistant"),
         MODES("no modes created yet");
 
@@ -30,6 +31,7 @@ object ToolRequirements {
             CONTACTS -> c.permissions.contacts
             CALENDAR -> c.permissions.calendar
             LOCATION -> c.permissions.location
+            PILOT -> c.permissions.pilot
             ASSISTANT -> c.assistant.seesScreen
             MODES -> c.modes.isNotEmpty()
         }
@@ -52,6 +54,7 @@ object ToolRequirements {
         "cancel_event" to Rule(setOf(Need.CALENDAR), "deleting calendar events"),
         "move_event" to Rule(setOf(Need.CALENDAR), "moving calendar events"),
         "remind_near_place" to Rule(setOf(Need.LOCATION), "reminders near places"),
+        "use_app" to Rule(setOf(Need.PILOT), "using other apps by their buttons"),
         "read_screen" to Rule(setOf(Need.ASSISTANT), "seeing what is on screen"),
         "run_mode" to Rule(setOf(Need.MODES), "the owner's modes")
     )

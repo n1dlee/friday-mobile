@@ -148,6 +148,21 @@
             </intent-filter>
         </service>
 
+        <!-- Pilot: uses an app for the owner when asked. Off until they switch it on in
+             Android's Accessibility settings; banks, wallets and passwords are off limits. -->
+        <service
+            android:name=".service.pilot.PilotService"
+            android:exported="false"
+            android:label="@string/pilot_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/pilot" />
+        </service>
+
         <!-- A Friday NFC tag touched: toggles its mode, even with Friday closed. -->
         <activity
             android:name=".service.NfcTagActivity"

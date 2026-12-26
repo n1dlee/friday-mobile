@@ -57,7 +57,7 @@ class FridayAgent(
          * user's language and say exactly what happened ("кого именно?",
          * "готово — нажмите «Отправить»"), so nothing is lost by not retelling.
          */
-        private val SAYS_ITSELF = setOf("send_message", "call", "reply_message")
+        private val SAYS_ITSELF = setOf("send_message", "call", "reply_message", "use_app")
 
         /**
          * Model turns per answer. Two cover "do it, then say so"; the rest are

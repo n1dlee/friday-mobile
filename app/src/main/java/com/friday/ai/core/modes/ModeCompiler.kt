@@ -49,7 +49,7 @@ class ModeCompiler(
         /** Not steps: they answer a question or need one answered, and a mode starting another mode would loop. */
         val EXCLUDED = setOf(
             "calculate", "run_mode", "read_screen", "recall", "remember", "forget", "calendar_lookup", "cancel_event",
-            "notes", "errands"
+            "notes", "errands", "use_app"
         )
 
         const val INSTRUCTIONS =
