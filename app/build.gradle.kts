@@ -206,7 +206,7 @@ dependencies {
     implementation("io.insert-koin:koin-androidx-compose:4.0.0")
 
     // Coroutines
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     // Vosk offline speech recognition (silent wake word detection)
     implementation("com.alphacephei:vosk-android:0.3.47")
@@ -217,7 +217,7 @@ dependencies {
     // Real JSONObject on the JVM test classpath — the android.jar one is a stub.
     testImplementation("org.json:json:20240303")
     testImplementation("io.mockk:mockk:1.13.13")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation("app.cash.turbine:turbine:1.2.0")
     testImplementation("androidx.room:room-testing:2.8.5")
     // Renders Compose screens on the JVM (native graphics) for visual checks without a device.
@@ -230,6 +230,7 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.room:room-testing:2.8.5")
+    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
 }
 
 // Static analysis. Run with `./gradlew detekt`; the report lands in
