@@ -14,7 +14,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-38E8FF?style=for-the-badge&labelColor=04070A)](LICENSE)
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#-установка)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.1-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.3-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Groq](https://img.shields.io/badge/LLM-Groq-F55036?style=flat-square)](https://groq.com)
 [![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-на%20устройстве-005CED?style=flat-square&logo=onnx&logoColor=white)](https://onnxruntime.ai)
@@ -99,6 +99,7 @@ Friday — персональный голосовой ассистент для
 | *«Что у меня в четверг?»* · *«Когда встреча с врачом?»* · *«Отмени встречу с врачом»* | Читает календарь, удаляет только после «да»; у повторяющихся событий меняет один повтор |
 | *«Запомни, что машина на третьем уровне»* → *«Где моя машина?»* · *«О чём мы говорили вчера?»* | Помнит сказанное дословно и находит по смыслу вопроса; «забудь про машину» стирает |
 | *«Я обещал Андрею прислать договор завтра»* → *«Что я обещал?»* | Помнит обещания, в том числе из продиктованных сообщений («перезвоню вечером»); «я перезвонил маме» вычёркивает |
+| *(без интернета)* *«Таймер на двадцать пять минут»* · *«Позвони маме»* · *«Запиши…»* | Команды распознаёт сам телефон. На остальное отвечает Gemma 4 на устройстве, если скачать её в настройках (2,5 ГБ, от 8 ГБ памяти) |
 | *«Напомни купить молоко»* → *«Что мне нужно купить?»* → *«Молоко купил»* | Напоминание по месту: сработает рядом с магазином, даже когда телефон в кармане; список читается и вычёркивается голосом |
 | *«Запиши: идея для подарка»* → *«Найди заметку про подарок»* | Заметки хранятся на телефоне: читаются голосом и на экране «Заметки» |
 
@@ -164,16 +165,17 @@ flowchart TD
 
 | Слой | Технология |
 |---|---|
-| Интерфейс | Kotlin 2.1, Jetpack Compose, Material 3 |
+| Интерфейс | Kotlin 2.3, Jetpack Compose, Material 3 |
 | Архитектура | Clean Architecture (UI → use cases → репозитории), MVVM + StateFlow, Koin |
 | Хранение | Room, WorkManager |
 | Слово-активатор | Vosk (распознавание по грамматике) |
 | Проверка голоса | wespeaker ResNet34 на ONNX Runtime, Kaldi-совместимые fbank на Kotlin |
 | Речь → текст | Whisper large-v3-turbo через Groq |
 | Языковая модель | `openai/gpt-oss-120b` / `20b` через Groq, потоковые вызовы инструментов, поиск |
+| Модель на телефоне | Gemma 4 E2B через LiteRT-LM (по желанию): без интернета и при лимите Groq |
 | Текст → речь | Нейро-голоса Microsoft Edge (Svetlana / Emily) |
 | Телефонные номера | Google libphonenumber |
-| Качество | 600+ unit-тестов (JUnit, MockK, coroutines-test), detekt |
+| Качество | 1100+ unit-тестов (JUnit, MockK, coroutines-test), detekt |
 
 ## 🏗️ Структура проекта
 
@@ -237,6 +239,9 @@ Issues и pull request'ы приветствуются. Перед PR, пожа�
 - Данные о погоде: [Open-Meteo.com](https://open-meteo.com) (CC BY 4.0).
 - Инференс: [Groq](https://groq.com).
 - Вдохновлено J.A.R.V.I.S. и F.R.I.D.A.Y. из фильмов Marvel. Проект не связан с Marvel или Disney.
+
+- Модель на устройстве: [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) (Apache 2.0) через [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM).
+- Идея Pilot — у [OpenUltron](https://github.com/codeWithNitish01/OpenUltron); код свой.
 
 ## ⭐ История звёзд
 

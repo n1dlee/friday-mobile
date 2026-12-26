@@ -14,7 +14,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-38E8FF?style=for-the-badge&labelColor=04070A)](LICENSE)
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#-installation)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.1-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.3-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Groq](https://img.shields.io/badge/LLM-Groq-F55036?style=flat-square)](https://groq.com)
 [![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-on--device-005CED?style=flat-square&logo=onnx&logoColor=white)](https://onnxruntime.ai)
@@ -154,7 +154,7 @@ flowchart TD
 
 | Layer | Technology |
 |---|---|
-| UI | Kotlin 2.1, Jetpack Compose, Material 3 |
+| UI | Kotlin 2.3, Jetpack Compose, Material 3 |
 | Architecture | Clean architecture (UI → use cases → repositories), MVVM + StateFlow, Koin DI |
 | Storage | Room, WorkManager |
 | Wake word | Vosk (grammar-constrained keyword spotting) |
@@ -163,7 +163,7 @@ flowchart TD
 | LLM | `openai/gpt-oss-120b` / `20b` via Groq, streaming tool calls, browser search |
 | Text-to-speech | Microsoft Edge neural voices (Svetlana / Emily) |
 | Phone numbers | Google libphonenumber |
-| Quality | 600+ unit tests (JUnit, MockK, coroutines-test), detekt |
+| Quality | 1,100+ unit tests (JUnit, MockK, coroutines-test), detekt |
 
 ## 🏗️ Project structure
 

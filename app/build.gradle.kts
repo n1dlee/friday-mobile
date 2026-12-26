@@ -51,8 +51,8 @@ android {
         applicationId = "com.friday.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 28
-        versionName = "0.23.0"
+        versionCode = 29
+        versionName = "0.24.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -148,6 +148,9 @@ dependencies {
     // model ships as ONNX, and converting it would add a step that could only
     // introduce error.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+
+    // Gemma on the phone itself, for when there is no internet (LocalModelStore, GemmaEngine).
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
 
     // Gmail. Play services authorisation identifies the app by package name
     // and signing certificate, so no client secret ships inside the APK.
@@ -274,6 +277,8 @@ val verifyReleaseKeepRules by tasks.registering {
             // JNA + Vosk (wake word)
             "com.sun.jna.Native", "com.sun.jna.Pointer", "com.sun.jna.Structure", "com.sun.jna.Memory",
             "org.vosk.LibVosk", "org.vosk.Model", "org.vosk.Recognizer",
+            // LiteRT-LM JNI (Gemma on the phone)
+            "com.google.ai.edge.litertlm.Engine", "com.google.ai.edge.litertlm.Conversation",
             // libphonenumber metadata
             "com.google.i18n.phonenumbers.PhoneNumberUtil",
             // Names stored in the database

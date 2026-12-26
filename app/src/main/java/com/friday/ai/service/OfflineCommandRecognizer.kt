@@ -3,10 +3,9 @@ package com.friday.ai.service
 import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.util.Log
 import com.friday.ai.core.CommandRouter
+import com.friday.ai.core.Network
 import com.friday.ai.core.OfflineCommands
 import com.friday.ai.core.RollingAudio
 import com.friday.ai.core.audio.SpeechEndpointer
@@ -44,14 +43,7 @@ class OfflineCommandRecognizer(
     }
 
     /** True when there's no usable internet, so Whisper would fail anyway. */
-    fun isOffline(): Boolean = try {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
-        caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    } catch (e: Exception) {
-        Log.w(TAG, "Could not read connectivity: ${e.message}")
-        false
-    }
+    fun isOffline(): Boolean = Network.offline(context)
 
     /**
      * Records and decodes one command.

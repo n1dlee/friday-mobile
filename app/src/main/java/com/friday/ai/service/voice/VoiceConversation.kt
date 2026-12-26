@@ -300,6 +300,7 @@ class VoiceConversation(
         }
     }
 
+    @Suppress("ReturnCount") // an answer, a goodbye, a question for the phone's model, a refusal
     private suspend fun runOffline(mine: Int, heard: String) {
         io.overlay.processing(heard)
         val russian = session.russian()
@@ -313,6 +314,14 @@ class VoiceConversation(
             return
         }
         val command = OfflineCommands.route(heard, commands::route)
+        if (command is CommandResult.ChatMessage && answers.worksOffline()) {
+            io.overlay.source(if (russian) "ИИ на телефоне" else "AI on the phone")
+            when (val r = answers.answer(command.text)) {
+                is SpokenAnswer.Result.Finished -> if (mine == turn) afterSpeaking(mine, r.response, r.followUp)
+                is SpokenAnswer.Result.Failed -> if (mine == turn) speakAndContinue(mine, r.message, false)
+            }
+            return
+        }
         if (!OfflineCommands.isOfflineCapable(command)) {
             speakAndContinue(mine, OfflineCommands.offlineRefusal(russian), allowFollowUp = false)
             return

@@ -154,6 +154,8 @@ val appModule = module {
         })
     }
     single { com.friday.ai.service.WebResearch(get(), get(), get()) }
+    single { com.friday.ai.service.local.LocalModelStore(androidContext()) }
+    single<com.friday.ai.data.remote.ChatEngine> { com.friday.ai.service.local.GemmaEngine(androidContext(), get()) }
     single { com.friday.ai.command.InfoActions(get(), get(), get(), get(), get()) }
     single {
         val writes = kotlinx.coroutines.CoroutineScope(
@@ -233,7 +235,10 @@ val appModule = module {
     }
     single {
         val device = get<com.friday.ai.core.DeviceContext>()
-        com.friday.ai.agent.FridayAgent(get(), get(), learned = get(), capabilities = { device.refresh() })
+        com.friday.ai.agent.FridayAgent(
+            get(), get(), learned = get(), capabilities = { device.refresh() },
+            local = get(), offline = { com.friday.ai.core.Network.offline(androidContext()) }
+        )
     }
     single { ProactiveBriefService(androidContext(), get(), get(), get()) }
     single { com.friday.ai.service.ModelCatalog(get(), get()) }
@@ -291,6 +296,7 @@ val appModule = module {
     viewModel { com.friday.ai.ui.settings.LocationViewModel(get()) }
     viewModel { com.friday.ai.ui.settings.LockLevelViewModel(get()) }
     viewModel { com.friday.ai.ui.settings.InitiativeViewModel(get()) }
+    viewModel { com.friday.ai.ui.settings.LocalModelViewModel(get()) }
     viewModel { com.friday.ai.ui.settings.QuickLinksViewModel(get()) }
     viewModel {
         LazuriDashboardViewModel(

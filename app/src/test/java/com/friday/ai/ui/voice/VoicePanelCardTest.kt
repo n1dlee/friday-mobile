@@ -76,6 +76,9 @@ class VoicePanelCardTest {
     fun `a tap on the text expands the panel, it never closes it`() {
         show()
         compose.onNodeWithText(answer).performClick()
+        // The tap changes state; it is drawn a frame later, once that has been taken in.
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
         compose.mainClock.advanceTimeBy(500)
         assertEquals(1, expandedTaps)
         assertEquals(0, closed)

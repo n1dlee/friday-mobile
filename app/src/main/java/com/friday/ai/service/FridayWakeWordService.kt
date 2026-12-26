@@ -12,6 +12,7 @@ import com.friday.ai.core.Acknowledgements
 import com.friday.ai.core.SystemPromptBuilder
 import com.friday.ai.data.local.dao.ChatMessageDao
 import com.friday.ai.data.local.dao.UserPreferenceDao
+import com.friday.ai.data.remote.ChatEngine
 import com.friday.ai.data.remote.GroqApiService
 import com.friday.ai.service.messages.Announcer
 import com.friday.ai.service.pilot.PilotAssistant
@@ -247,7 +248,8 @@ class FridayWakeWordService : Service() {
             commands = get(CommandExecutor::class.java),
             answers = SpokenAnswer(
                 get(FridayAgent::class.java), get(SystemPromptBuilder::class.java),
-                get(FridayMemory::class.java), session, speaker, overlay
+                get(FridayMemory::class.java), session, speaker, overlay,
+                worksOffline = { get<ChatEngine>(ChatEngine::class.java).ready() }
             ),
             session = session
         )

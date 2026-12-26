@@ -4,12 +4,14 @@ import android.util.Log
 import com.friday.ai.command.CommandExecutor
 import com.friday.ai.core.capabilities.FridayCapabilities
 import com.friday.ai.core.capabilities.ToolRequirements
+import com.friday.ai.data.remote.ChatEngine
 import com.friday.ai.data.remote.ChatEvent
 import com.friday.ai.data.remote.GroqApiException
 import com.friday.ai.data.remote.GroqApiService
 import com.friday.ai.data.remote.dto.ApiMessage
 import com.friday.ai.data.remote.dto.ToolCall
 import com.friday.ai.data.remote.groqJson
+import java.io.IOException
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +32,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * полвосьмого", "поставь будильник и напиши маме, что опоздаю" or "сколько
  * будет 17 на 23" are carried out, and the reply is written from the results.
  */
+@Suppress("LongParameterList") // the models, the hands and what each needs to know; grouping them would only hide that
 class FridayAgent(
     private val groq: GroqApiService,
     private val commands: CommandExecutor,
@@ -37,7 +40,10 @@ class FridayAgent(
     /** Where a phrase the model worked out is kept, to be carried out directly next time. */
     private val learned: LearnedCommands? = null,
     /** A fresh snapshot of what works right now; null means nothing is held back. */
-    private val capabilities: suspend () -> FridayCapabilities? = { null }
+    private val capabilities: suspend () -> FridayCapabilities? = { null },
+    /** A model on the phone, used with no internet and when every Groq model is at its limit. */
+    private val local: ChatEngine? = null,
+    private val offline: () -> Boolean = { false }
 ) {
 
     internal companion object {
@@ -85,6 +91,9 @@ class FridayAgent(
      * [backup], which has its own allowance.
      */
     private class Models(var current: String, private val backup: String?) {
+        /** Set once this answer has moved to the phone's own model; it stays there to the end. */
+        var onPhone = false
+
         fun fallBack(): Boolean {
             if (backup == null || backup == current) return false
             current = backup
@@ -106,6 +115,7 @@ class FridayAgent(
     fun reply(settings: Settings, messages: List<ApiMessage>, russian: Boolean): Flow<String> = flow {
         val conversation = messages.toMutableList()
         val models = Models(settings.model, settings.backupModel)
+        models.onPhone = local?.ready() == true && offline()
         val said = messages.lastOrNull { it.role == "user" }?.content.orEmpty()
         val languageNote = languageNote(said)
         // Only the tools the message is about; the rest when the model asks for them.
@@ -113,8 +123,7 @@ class FridayAgent(
         val caps = capabilities()
         val progress = Progress(said, caps)
         repeat(MAX_ROUNDS) { round ->
-            val tools = if (round == MAX_ROUNDS - 1) null else AgentTools.definitions(kit, caps)
-            val calls = turn(settings, models, conversation, tools)
+            val calls = turn(settings, models, conversation, kit.takeIf { round < MAX_ROUNDS - 1 }, caps)
             if (calls == null) {
                 learnFrom(said, progress.done)
                 return@flow
@@ -175,11 +184,13 @@ class FridayAgent(
      * One model turn: its words are passed on as they come. Returns the
      * tools it asked for, or null when it simply answered.
      */
+    @Suppress("ThrowsCount") // each a failure nothing here can mend
     private suspend fun FlowCollector<String>.turn(
         settings: Settings,
         models: Models,
         conversation: List<ApiMessage>,
-        tools: List<com.friday.ai.data.remote.dto.ToolDefinition>?
+        kit: ToolKit.Kit?,
+        caps: FridayCapabilities?
     ): List<ToolCall>? {
         var retries = TOOL_FORMAT_RETRIES
         var waited = false
@@ -187,7 +198,7 @@ class FridayAgent(
             var calls: List<ToolCall>? = null
             var spoke = false
             try {
-                groq.streamChat(settings.apiKey, conversation.toList(), models.current, settings.maxTokens, tools)
+                events(settings, models, conversation, kit, caps)
                     .collect { event ->
                         when (event) {
                             is ChatEvent.Text -> {
@@ -209,11 +220,38 @@ class FridayAgent(
                         delay(wait + WAIT_MARGIN_MS)
                     }
                     e.rateLimited && models.fallBack() -> Log.w(TAG, "Rate limited, switching to ${models.current}")
+                    e.rateLimited && moveToPhone(models) -> Log.w(TAG, "Rate limited, thinking on the phone")
                     e.toolUseFailed && retries-- > 0 -> Log.w(TAG, "Malformed tool call, retrying: ${e.message}")
                     else -> throw e
                 }
+            } catch (e: IOException) {
+                // The connection went away before a word was said: the phone can still answer.
+                if (spoke || !moveToPhone(models)) throw e
+                Log.w(TAG, "Groq can't be reached, thinking on the phone")
             }
         }
+    }
+
+    private fun moveToPhone(models: Models): Boolean {
+        if (models.onPhone || local?.ready() != true) return false
+        models.onPhone = true
+        return true
+    }
+
+    /** One request to whichever model is answering; [kit] null offers no tools. */
+    private fun events(
+        settings: Settings,
+        models: Models,
+        conversation: List<ApiMessage>,
+        kit: ToolKit.Kit?,
+        caps: FridayCapabilities?
+    ): Flow<ChatEvent> {
+        val phone = local.takeIf { models.onPhone }
+            ?: return groq.streamChat(
+                settings.apiKey, conversation.toList(), models.current, settings.maxTokens,
+                kit?.let { AgentTools.definitions(it, caps) }
+            )
+        return phone.streamChat(LocalRequest.messages(conversation), kit?.let { LocalRequest.tools(it, caps) })
     }
 
     /**
