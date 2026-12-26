@@ -15,6 +15,7 @@ import com.friday.ai.data.local.dao.UserPreferenceDao
 import com.friday.ai.data.remote.GroqApiService
 import com.friday.ai.service.messages.Announcer
 import com.friday.ai.service.pilot.PilotAssistant
+import com.friday.ai.service.proactive.ProactiveEngine
 import com.friday.ai.core.MediaControls
 import com.friday.ai.service.voice.AudioFocusHold
 import com.friday.ai.service.voice.CallWatcher
@@ -32,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.java.KoinJavaComponent.get
 
@@ -65,6 +67,9 @@ class FridayWakeWordService : Service() {
          * HAL, not a guess at how long release takes.
          */
         private const val MIC_SETTLE_MS = 200L
+
+        /** How often Friday looks for something worth bringing up while she is running. */
+        private const val LOOK_AROUND_MS = 5 * 60 * 1000L
 
         /** Long enough for a player to react to getting the audio back. */
         private const val FOCUS_SETTLE_MS = 800L
@@ -307,6 +312,14 @@ class FridayWakeWordService : Service() {
         if (wakeWordOn) {
             watchLinks()
             watchCalls()
+        }
+        // "Пора выходить" has to be said in time; the background worker alone may be a quarter of an hour late.
+        scope.launch(Dispatchers.IO) {
+            val engine = get<ProactiveEngine>(ProactiveEngine::class.java)
+            while (isActive) {
+                delay(LOOK_AROUND_MS)
+                runCatching { engine.check() }.onFailure { Log.w(TAG, "Looking around failed: ${it.message}") }
+            }
         }
         // Calls and messages the notification listener heard about.
         scope.launch {

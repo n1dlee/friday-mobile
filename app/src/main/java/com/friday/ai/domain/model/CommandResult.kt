@@ -156,6 +156,9 @@ sealed interface CommandResult {
     /** "О чём мы говорили вчера?", "где я припарковался?": facts and past conversations. */
     data class Recall(val about: String?, val day: java.time.LocalDate?) : Personal
 
+    /** "Не напоминай об этом": about what Friday has just brought up herself. */
+    data class StopReminding(val said: String) : Personal
+
     /** "Что я обещал?" */
     data object ListPromises : Personal
 

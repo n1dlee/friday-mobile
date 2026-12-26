@@ -62,7 +62,14 @@ val appModule = module {
     single { get<FridayDatabase>().noteDao() }
     single { get<FridayDatabase>().promiseDao() }
     single { com.friday.ai.service.PromiseKeeper(get()) }
-    single { com.friday.ai.command.PersonalActions(get(), get(), get()) }
+    single {
+        com.friday.ai.command.PersonalActions(
+            get(), get(), get(), muteLast = { get<com.friday.ai.service.proactive.ProactiveEngine>().muteLast()?.title }
+        )
+    }
+    single { com.friday.ai.service.proactive.ProactiveLog(get()) }
+    single { com.friday.ai.service.proactive.FactFinder(androidContext(), get(), get(), get(), get(), get()) }
+    single { com.friday.ai.service.proactive.ProactiveEngine(androidContext(), get(), get(), get(), get()) }
     single {
         val copies = kotlinx.coroutines.CoroutineScope(
             kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
@@ -283,6 +290,7 @@ val appModule = module {
     viewModel { com.friday.ai.ui.settings.TransferViewModel(androidContext(), get(), get(), get()) }
     viewModel { com.friday.ai.ui.settings.LocationViewModel(get()) }
     viewModel { com.friday.ai.ui.settings.LockLevelViewModel(get()) }
+    viewModel { com.friday.ai.ui.settings.InitiativeViewModel(get()) }
     viewModel { com.friday.ai.ui.settings.QuickLinksViewModel(get()) }
     viewModel {
         LazuriDashboardViewModel(

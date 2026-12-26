@@ -22,7 +22,9 @@ class PersonalActions(
     private val memory: FridayMemory,
     private val promises: PromiseKeeper,
     private val now: () -> LocalDateTime = LocalDateTime::now,
-    private val zone: () -> ZoneId = ZoneId::systemDefault
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** Switches off the kind of thing Friday last brought up herself; its name, or null when there was nothing. */
+    private val muteLast: suspend () -> String? = { null }
 ) {
 
     private companion object {
@@ -45,6 +47,10 @@ class PersonalActions(
         is CommandResult.Forget -> forget(c.about, russian)
         is CommandResult.Recall -> memory.recall(c.about, c.day)
             ?: if (russian) "Ничего такого не помню." else "I don't remember anything like that."
+        is CommandResult.StopReminding -> muteLast()?.let {
+            if (russian) "Хорошо, больше не буду: «$it». Вернуть можно в настройках."
+            else "All right, no more of those."
+        } ?: if (russian) "Я ни о чём не напоминала." else "I haven't reminded you of anything."
         is CommandResult.ListPromises -> promises.tell(russian)
         is CommandResult.KeepPromise ->
             keepPromise(c, russian) ?: if (russian) "Такого обещания не помню." else "I don't recall that promise."

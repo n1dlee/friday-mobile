@@ -41,7 +41,8 @@ class CalendarWriter(private val context: Context) {
             CalendarContract.Instances.END,
             CalendarContract.Instances.ALL_DAY,
             CalendarContract.Instances.RRULE,
-            CalendarContract.Instances.RDATE
+            CalendarContract.Instances.RDATE,
+            CalendarContract.Instances.EVENT_LOCATION
         )
 
         /** Shown calendars only; nothing declined or cancelled. */
@@ -67,7 +68,9 @@ class CalendarWriter(private val context: Context) {
         val endMillis: Long,
         val allDay: Boolean = false,
         val recurring: Boolean = false,
-        val originalStart: Long = startMillis
+        val originalStart: Long = startMillis,
+        /** Where it is, as written in the calendar. */
+        val place: String? = null
     ) {
         val durationMillis: Long get() = (endMillis - startMillis).coerceAtLeast(0L)
     }
@@ -245,7 +248,8 @@ class CalendarWriter(private val context: Context) {
             allDay = allDay,
             recurring = !text(CalendarContract.Instances.RRULE).isNullOrBlank() ||
                 !text(CalendarContract.Instances.RDATE).isNullOrBlank(),
-            originalStart = begin
+            originalStart = begin,
+            place = text(CalendarContract.Instances.EVENT_LOCATION)?.trim()?.ifEmpty { null }
         )
     }
 

@@ -120,7 +120,15 @@ class MorningBriefWorker(
         val proactive: ProactiveBriefService =
             org.koin.java.KoinJavaComponent.get(ProactiveBriefService::class.java)
         val russian = (prefDao.get("prefer_russian") ?: "true") == "true"
-        notify(proactive.morningBrief(russian))
+        val brief = proactive.morningBrief(russian)
+        notify(brief)
+        val engine: com.friday.ai.service.proactive.ProactiveEngine =
+            org.koin.java.KoinJavaComponent.get(com.friday.ai.service.proactive.ProactiveEngine::class.java)
+        if (engine.mayReadBrief()) {
+            val announcer: com.friday.ai.service.messages.Announcer =
+                org.koin.java.KoinJavaComponent.get(com.friday.ai.service.messages.Announcer::class.java)
+            announcer.say(com.friday.ai.service.messages.Announcement(brief, listenAfter = true))
+        }
     }
 
     private fun notify(text: String) {

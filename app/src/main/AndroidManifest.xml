@@ -231,6 +231,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- "Готово" / "Не напоминать о таком" on something Friday brought up. -->
+        <receiver
+            android:name=".service.proactive.ProactiveReceiver"
+            android:exported="false" />
+
         <!-- "Готово" / "Позже" on an errand's notification. -->
         <receiver
             android:name=".service.ErrandActionReceiver"

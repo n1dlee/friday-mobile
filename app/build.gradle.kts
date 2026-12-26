@@ -51,8 +51,8 @@ android {
         applicationId = "com.friday.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.22.0"
+        versionCode = 28
+        versionName = "0.23.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -278,7 +278,8 @@ val verifyReleaseKeepRules by tasks.registering {
             "com.google.i18n.phonenumbers.PhoneNumberUtil",
             // Names stored in the database
             "com.friday.ai.domain.model.CommandResult\$SetAlarm",
-            "com.friday.ai.service.MorningBriefWorker", "com.friday.ai.service.ErrandWatchWorker"
+            "com.friday.ai.service.MorningBriefWorker", "com.friday.ai.service.ErrandWatchWorker",
+            "com.friday.ai.service.proactive.ProactiveWorker"
         )
         val renamed = mapping.get().asFile.useLines { lines ->
             lines.filter { !it.startsWith(" ") && it.contains(" -> ") }

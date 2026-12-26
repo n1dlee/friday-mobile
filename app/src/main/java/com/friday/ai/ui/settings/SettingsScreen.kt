@@ -156,6 +156,7 @@ fun SettingsScreen(
                     }
                 }
                 HudPanel("Перенос на другой телефон", index = 11) { TransferSection() }
+                InitiativePanel()
                 LocationPanel()
                 QuickLinksPanel()
                 LockPanel()

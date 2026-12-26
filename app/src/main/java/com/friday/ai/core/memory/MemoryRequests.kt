@@ -30,11 +30,17 @@ object MemoryRequests {
         Regex("^what\\s+(?:did\\s+i|have\\s+i)\\s+promised?[?.!]*$", i)
     )
 
+    private val stopReminding = listOf(
+        Regex("^(?:больше\\s+)?не\\s+напоминай(?:\\s+(?:мне|больше|об\\s+этом|про\\s+это|о\\s+таком))*[.!]*$", i),
+        Regex("^(?:don't|do\\s+not|stop)\\s+remind(?:ing)?(?:\\s+me)?(?:\\s+(?:about|of)\\s+(?:this|that|it))?[.!]*$", i)
+    )
+
     fun parse(text: String): CommandResult? {
         val t = text.trim()
         fun first(patterns: List<Regex>) = patterns.firstNotNullOfOrNull { it.find(t)?.groupValues?.get(1)?.trim() }
         return when {
             promises.any { it.matches(t) } -> CommandResult.ListPromises
+            stopReminding.any { it.matches(t) } -> CommandResult.StopReminding(t)
             else -> first(remember)?.let { CommandResult.Remember(it) } ?: first(forget)?.let { CommandResult.Forget(it) }
                 ?: Promises.kept(t)?.let { CommandResult.KeepPromise(it, said = t) }
         }

@@ -33,6 +33,7 @@ class FridayApp : Application() {
         bookModeSchedules()
         publishModeShortcuts()
         recoverNotes()
+        com.friday.ai.service.proactive.ProactiveWorker.schedule(this)
     }
 
     /** Notes said before 0.19 were never kept; the log still has them. Looked for once. */
