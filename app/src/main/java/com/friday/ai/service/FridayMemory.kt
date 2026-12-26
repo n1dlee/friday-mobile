@@ -307,11 +307,10 @@ Rules:
     }
 
     /**
-     * Saves a voice note to Lazuri so it's readable from the other devices.
-     * Returns false when Lazuri isn't set up — the caller says so rather than
-     * pretending it was filed away somewhere.
+     * Copies a note to Lazuri so it's readable from the other devices; the
+     * note itself lives in [NoteStore]. False when Lazuri isn't set up.
      */
-    suspend fun saveNote(text: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun copyNote(text: String): Boolean = withContext(Dispatchers.IO) {
         val (url, key, _) = lazuriCreds() ?: return@withContext false
         val title = text.take(60).substringBefore('\n').trim().ifBlank { "Note" }
         runCatching { lazuriApi.createNote(url, key, title, text) }.getOrDefault(false)

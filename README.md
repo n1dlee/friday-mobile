@@ -124,7 +124,7 @@ flowchart TD
    - paste your **Groq API key** (free at [console.groq.com](https://console.groq.com/keys));
    - **download the voice model** (~45 MB, once) and turn on **Wake word**;
    - **record your voice profile**: eight short phrases, about a minute.
-3. Grant the permissions as features ask for them: microphone, overlay, contacts, phone, notifications access (for chats and music), location (for weather and errands).
+3. Go through the **Access** screen ("Доступы"): it opens once and walks you through everything Android wants allowed: microphone, overlay, contacts, phone, notifications access (for chats and music), location (for weather and errands).
 4. Say **"Friday"**.
 
 <details>

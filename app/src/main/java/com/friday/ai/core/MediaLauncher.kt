@@ -42,7 +42,9 @@ class MediaLauncher(private val context: Context) {
         const val EXTRA_USE_FRONT_CAMERA = "android.intent.extra.USE_FRONT_CAMERA"
     }
 
-    fun openCamera(mode: CameraMode): String = try {
+    private fun say(russian: Boolean, ru: String, en: String) = if (russian) ru else en
+
+    fun openCamera(mode: CameraMode, russian: Boolean): String = try {
         val intent = when (mode) {
             CameraMode.VIDEO -> Intent(MediaStore.ACTION_VIDEO_CAPTURE)
             CameraMode.PHOTO -> Intent(MediaStore.ACTION_IMAGE_CAPTURE)
@@ -55,23 +57,25 @@ class MediaLauncher(private val context: Context) {
         launch(intent)
         when (mode) {
             // Deliberately not "готово": the shutter is still the user's to press.
-            CameraMode.PHOTO -> "Камера готова — нажмите спуск"
-            CameraMode.SELFIE -> "Фронтальная камера готова"
-            CameraMode.VIDEO -> "Камера в режиме видео — нажмите запись"
-            CameraMode.JUST_OPEN -> "Открываю камеру"
+            CameraMode.PHOTO -> say(russian, "Камера готова — нажмите спуск", "The camera is ready — press the shutter")
+            CameraMode.SELFIE -> say(russian, "Фронтальная камера готова", "The front camera is ready")
+            CameraMode.VIDEO -> say(
+                russian, "Камера в режиме видео — нажмите запись", "The camera is set to video — press record"
+            )
+            CameraMode.JUST_OPEN -> say(russian, "Открываю камеру", "Opening the camera")
         }
     } catch (e: Exception) {
         Log.e(TAG, "Camera launch failed: ${e.message}")
-        "Не смог открыть камеру"
+        say(russian, "Не смогла открыть камеру", "Couldn't open the camera")
     }
 
-    fun recordAudio(): String = try {
+    fun recordAudio(russian: Boolean): String = try {
         launch(Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION))
-        "Открываю диктофон"
+        say(russian, "Открываю диктофон", "Opening the voice recorder")
     } catch (e: Exception) {
         Log.e(TAG, "Recorder launch failed: ${e.message}")
         // Not every phone ships an app that answers this intent.
-        "На телефоне нет приложения для записи звука"
+        say(russian, "На телефоне нет приложения для записи звука", "There's no recording app on this phone")
     }
 
     /**
@@ -82,22 +86,27 @@ class MediaLauncher(private val context: Context) {
      * flip. Saying "включил NFC" would be a lie — the switch is one tap away
      * and that tap is the user's.
      */
-    fun openSettings(phrase: String): String {
+    fun openSettings(phrase: String, russian: Boolean): String {
         val screen = SettingsScreens.match(phrase) ?: SettingsScreens.Screen.ROOT
         return try {
             launch(Intent(screen.action))
             if (screen in UNTOGGLEABLE) {
-                "Android не даёт приложениям переключать ${screen.label} — открыл настройки"
+                say(
+                    russian, "Android не даёт приложениям переключать ${screen.label} — открыла настройки",
+                    "Android doesn't let apps switch ${screen.labelEn} — I've opened its settings"
+                )
             } else {
-                "Открываю ${screen.label}"
+                say(russian, "Открываю ${screen.label}", "Opening ${screen.labelEn} settings")
             }
         } catch (e: Exception) {
             Log.e(TAG, "Settings screen ${screen.name} failed: ${e.message}")
             try {
                 launch(Intent(Settings.ACTION_SETTINGS))
-                "Этого экрана здесь нет — открыл общие настройки"
+                say(
+                    russian, "Этого экрана здесь нет — открыла общие настройки", "No such screen here — opened Settings"
+                )
             } catch (_: Exception) {
-                "Не смог открыть настройки"
+                say(russian, "Не смогла открыть настройки", "Couldn't open Settings")
             }
         }
     }

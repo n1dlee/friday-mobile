@@ -273,7 +273,7 @@ class VoiceConversation(
             }
             return
         }
-        val reply = spokenReply(outcome)
+        val reply = spokenReply(outcome, russian)
         session.log(text, reply, command::class.simpleName)
         session.mirror(text, reply)
         if (mine == turn) speakAndContinue(mine, reply, allowFollowUp = !last)
@@ -286,7 +286,7 @@ class VoiceConversation(
     private suspend fun offlineTurn(mine: Int) {
         val modelPath = io.wake.modelPath
         if (modelPath == null) {
-            speakAndContinue(mine, OfflineCommands.offlineRefusal(true), allowFollowUp = false)
+            speakAndContinue(mine, OfflineCommands.offlineRefusal(session.russian()), allowFollowUp = false)
             return
         }
         io.overlay.listening()
@@ -302,10 +302,11 @@ class VoiceConversation(
         io.overlay.processing(heard)
         val command = commands.route(heard)
         if (!OfflineCommands.isOfflineCapable(command)) {
-            speakAndContinue(mine, OfflineCommands.offlineRefusal(true), allowFollowUp = false)
+            speakAndContinue(mine, OfflineCommands.offlineRefusal(session.russian()), allowFollowUp = false)
             return
         }
-        val reply = spokenReply(commands.execute(command, session.russian()))
+        val russian = session.russian()
+        val reply = spokenReply(commands.execute(command, russian), russian)
         session.log(heard, reply, command::class.simpleName)
         speakAndContinue(mine, reply, allowFollowUp = true)
     }
@@ -380,10 +381,14 @@ internal fun sourceLabel(command: CommandResult, learned: Boolean, russian: Bool
     }
 
 /** What a spoken turn makes of an outcome that is not plain conversation. */
-private fun spokenReply(outcome: CommandExecutor.Outcome): String = when (outcome) {
+internal fun spokenReply(outcome: CommandExecutor.Outcome, russian: Boolean): String = when (outcome) {
     is CommandExecutor.Outcome.Reply -> outcome.text
     is CommandExecutor.Outcome.Conversation -> outcome.text
-    CommandExecutor.Outcome.NeedsScreen -> "Screen analysis available in the app"
-    is CommandExecutor.Outcome.NeedsFile -> "File analysis available in the app"
+    CommandExecutor.Outcome.NeedsScreen ->
+        if (russian) "Экран пока разбираю только из чата: откройте меня и напишите «что на экране»."
+        else "I can only read the screen from the chat for now: open me and type \"what's on my screen\"."
+    is CommandExecutor.Outcome.NeedsFile ->
+        if (russian) "Файл выберите в чате: откройте меня и напишите «проанализируй файл»."
+        else "Pick the file in the chat: open me and type \"analyze file\"."
     CommandExecutor.Outcome.Silent -> ""
 }

@@ -31,6 +31,9 @@
          enough — this only ranks places a few hundred metres apart. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Errands are noticed with the phone in a pocket; without this Android gives
+         no location to work done while Friday is off the screen. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- No media-library permission: files and photos come through the system
          picker (SAF), which grants access to the one chosen item. -->
     <!-- A dictated SMS is read back and sent only after a spoken "да"
@@ -180,6 +183,11 @@
                 <action android:name="android.intent.action.TIME_SET" />
             </intent-filter>
         </receiver>
+
+        <!-- "Готово" / "Позже" on an errand's notification. -->
+        <receiver
+            android:name=".service.ErrandActionReceiver"
+            android:exported="false" />
 
         <!-- Mode schedules: fires a mode at its time, re-books after reboot or a clock change. -->
         <receiver

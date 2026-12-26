@@ -33,7 +33,7 @@ class ProactiveBriefService(
         if (!FridayNotificationListener.isEnabled(context)) {
             FridayNotificationListener.openSettings(context)
             return@withContext if (russian) {
-                "Мне нужен доступ к уведомлениям — открыл настройки."
+                "Мне нужен доступ к уведомлениям — открыла настройки."
             } else {
                 "I need notification access — I've opened the setting."
             }
@@ -78,13 +78,13 @@ class ProactiveBriefService(
             set(Calendar.SECOND, 59)
         }.timeInMillis
 
-        return calendarWriter.upcomingEvents(fromMillis = now, limit = 10)
-            .filter { it.startMillis <= endOfDay }
+        // Includes what is on right now and all-day events, not only what is still to begin.
+        return calendarWriter.events(from = now, until = endOfDay)
             .map { event ->
                 val cal = Calendar.getInstance().apply { timeInMillis = event.startMillis }
                 BriefComposer.AgendaItem(
                     title = event.title.ifBlank { "событие" },
-                    timeLabel = BriefComposer.timeLabel(
+                    timeLabel = if (event.allDay) null else BriefComposer.timeLabel(
                         cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE)
                     )
                 )

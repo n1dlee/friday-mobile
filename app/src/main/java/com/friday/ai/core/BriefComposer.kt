@@ -16,8 +16,8 @@ object BriefComposer {
     /** One notification, reduced to what a summary needs. */
     data class NotificationSummary(val appName: String, val title: String, val text: String)
 
-    /** One calendar entry, already formatted for speech. */
-    data class AgendaItem(val title: String, val timeLabel: String)
+    /** One calendar entry, already formatted for speech; no [timeLabel] means all day. */
+    data class AgendaItem(val title: String, val timeLabel: String?)
 
     private const val MAX_APPS_NAMED = 3
     private const val MAX_AGENDA_ITEMS = 4
@@ -87,9 +87,9 @@ object BriefComposer {
                 if (russian) "В календаре сегодня пусто." else "Nothing in the calendar today."
             else -> {
                 val shown = agenda.take(MAX_AGENDA_ITEMS)
-                    .joinToString(", ") { "${it.title} в ${it.timeLabel}" }
+                    .joinToString(", ") { item -> item.title + item.timeLabel?.let { " в $it" }.orEmpty() }
                 val shownEn = agenda.take(MAX_AGENDA_ITEMS)
-                    .joinToString(", ") { "${it.title} at ${it.timeLabel}" }
+                    .joinToString(", ") { item -> item.title + item.timeLabel?.let { " at $it" }.orEmpty() }
                 val extra = agenda.size - MAX_AGENDA_ITEMS
                 if (russian) {
                     "Сегодня: $shown" + if (extra > 0) " и ещё $extra." else "."

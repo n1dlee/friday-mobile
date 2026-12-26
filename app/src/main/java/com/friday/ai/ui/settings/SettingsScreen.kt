@@ -86,6 +86,8 @@ fun SettingsScreen(
     onOpenDashboard: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenModes: () -> Unit = {},
+    onOpenNotes: () -> Unit = {},
+    onOpenAccess: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel()
 ) {
     val snackbarHost = remember { SnackbarHostState() }
@@ -133,6 +135,18 @@ fun SettingsScreen(
                     )
                     HudOutlinedButton(onClick = onOpenModes, modifier = Modifier.fillMaxWidth()) {
                         Text("Открыть режимы")
+                    }
+                }
+                HudPanel("Доступы") {
+                    HudNote("Всё, что Android просит разрешить, — одним списком и один раз.")
+                    HudOutlinedButton(onClick = onOpenAccess, modifier = Modifier.fillMaxWidth()) {
+                        Text("Открыть доступы")
+                    }
+                }
+                HudPanel("Заметки") {
+                    HudNote("«Запиши: …», «какие у меня заметки?», «найди заметку про отпуск». Хранятся на телефоне.")
+                    HudOutlinedButton(onClick = onOpenNotes, modifier = Modifier.fillMaxWidth()) {
+                        Text("Открыть заметки")
                     }
                 }
                 HudPanel("Память", index = 10) {

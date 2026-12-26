@@ -123,6 +123,18 @@ sealed interface CommandResult {
     data class CreateErrand(val what: String) : Planner
     data class CreateNote(val text: String) : Planner
 
+    /** "Какие у меня заметки", "найди заметку про отпуск"; no [query] = all of them. */
+    data class FindNotes(val query: String?) : Planner
+
+    /** "Удали последнюю заметку" (no [query]), "удали заметку про отпуск". */
+    data class DeleteNote(val query: String?) : Planner
+
+    /** "Что мне нужно купить?" */
+    data object ListErrands : Planner
+
+    /** "Молоко купил": done, if there is such an errand; otherwise [said] is just conversation. */
+    data class FinishErrand(val what: String, val said: String) : Planner
+
     /** [dayOffset] 0 = now, 1 = tomorrow, 2 = day after. */
     data class Weather(val place: String?, val dayOffset: Int = 0) : Info
 

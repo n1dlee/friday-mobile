@@ -52,7 +52,8 @@ class SettingsTransfer(
             summaries = backup.summaries(),
             modes = backup.modes(),
             schedules = backup.schedules(),
-            events = backup.events()
+            events = backup.events(),
+            notes = backup.notes()
         )
         return withContext(Dispatchers.Default) { archive.seal(content, passphrase) }
     }
@@ -89,7 +90,8 @@ class SettingsTransfer(
             summaries = content.summaries,
             modes = content.modes,
             schedules = content.schedules,
-            events = content.events
+            events = content.events,
+            notes = content.notes
         )
     }
 

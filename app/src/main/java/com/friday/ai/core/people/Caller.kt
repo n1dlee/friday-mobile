@@ -97,7 +97,7 @@ class Caller(
         }
         return when (choice?.channel) {
             null -> if (russian) "У «${person.name}» нет номера" else "${person.name} has no number"
-            Channel.SMS -> apps.dial(choice.number.e164 ?: choice.number.raw, person.name)
+            Channel.SMS -> apps.dial(choice.number.e164 ?: choice.number.raw, person.name, russian)
             else -> viaMessenger(person, choice, russian)
         }
     }

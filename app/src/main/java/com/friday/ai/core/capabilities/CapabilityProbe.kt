@@ -17,7 +17,9 @@ import com.friday.ai.data.repository.AssistantRepositoryImpl
 import com.friday.ai.service.FridayMemory
 import com.friday.ai.service.FridayNotificationListener
 import com.friday.ai.service.FridayWakeWordService
+import com.friday.ai.service.PhoneLocation
 import com.friday.ai.service.VoskModelManager
+import com.friday.ai.service.lock.LockScreen
 import com.friday.ai.service.mail.MailAssistant
 
 /**
@@ -95,7 +97,12 @@ class CapabilityProbe(
                 .isNotificationPolicyAccessGranted,
             writeSettings = Settings.System.canWrite(context),
             nearbyDevices = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                granted(Manifest.permission.BLUETOOTH_CONNECT)
+                granted(Manifest.permission.BLUETOOTH_CONNECT),
+            sms = granted(Manifest.permission.SEND_SMS),
+            backgroundLocation = PhoneLocation.allowedInBackground(context),
+            fullScreen = LockScreen.fullScreenAllowed(context),
+            keptPermissions = Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+                context.packageManager.isAutoRevokeWhitelisted
         )
     }
 

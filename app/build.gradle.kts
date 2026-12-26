@@ -51,8 +51,8 @@ android {
         applicationId = "com.friday.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.18.0"
+        versionCode = 24
+        versionName = "0.19.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -82,6 +82,8 @@ android {
 
     buildTypes {
         debug {
+            // The emulator is x86_64; only debug builds carry its libraries.
+            ndk { abiFilters += "x86_64" }
             signingConfig = ownerSigned ?: signingConfigs.getByName("debug")
         }
         release {

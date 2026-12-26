@@ -174,6 +174,9 @@ class CommandExecutor(
         withContext(io) {
             when (command) {
                 is CommandResult.Phone -> Outcome.Reply(phone.run(command, russian))
+                // "Купил новый телефон" matches no errand: then it was just something to talk about.
+                is CommandResult.FinishErrand -> planner.finishErrand(command, russian)?.let { Outcome.Reply(it) }
+                    ?: Outcome.Conversation(command.said)
                 is CommandResult.Planner -> Outcome.Reply(planner.run(command, russian))
                 is CommandResult.Info -> Outcome.Reply(info.run(command, russian))
                 is CommandResult.ChatMessage -> Outcome.Conversation(command.text)

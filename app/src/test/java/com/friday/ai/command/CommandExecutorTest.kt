@@ -7,7 +7,9 @@ import com.friday.ai.core.mail.MailCommands
 import com.friday.ai.data.local.dao.ErrandDao
 import com.friday.ai.service.WeatherHere
 import com.friday.ai.domain.model.CommandResult
-import com.friday.ai.service.FridayMemory
+import com.friday.ai.data.local.entity.ErrandEntity
+import com.friday.ai.data.local.entity.NoteEntity
+import com.friday.ai.service.NoteStore
 import com.friday.ai.service.ProactiveBriefService
 import com.friday.ai.service.mail.MailAssistant
 import io.mockk.coEvery
@@ -80,16 +82,25 @@ class CommandExecutorTest {
         coEvery { mail.answerPending("да", true) } returns "Отправила."
         assertEquals("Отправила.", executor.answerPending("да", true))
     }
+
+    @Test
+    fun `news that matches no errand is just conversation`() = runTest(dispatcher) {
+        coEvery { planner.finishErrand(any(), any()) } returns null
+        assertEquals(
+            CommandExecutor.Outcome.Conversation("я купил новый телефон"),
+            executor.execute(CommandResult.FinishErrand("новый телефон", "я купил новый телефон"), true)
+        )
+    }
 }
 
 class PlannerActionsTest {
 
     private val apps = mockk<AppLauncher>(relaxed = true)
     private val errands = mockk<ErrandDao>(relaxed = true)
-    private val memory = mockk<FridayMemory>(relaxed = true)
+    private val notes = mockk<NoteStore>(relaxed = true)
     private var watched = 0
     private val zone = ZoneId.of("Asia/Tashkent")
-    private val planner = PlannerActions(apps, errands, memory, watchErrands = { watched++ }, zone = { zone })
+    private val planner = PlannerActions(apps, errands, notes, watchErrands = { watched++ }, zone = { zone })
 
     @Test
     fun `an errand is saved and the place watcher started`() = runTest {
@@ -103,20 +114,66 @@ class PlannerActionsTest {
 
     @Test
     fun `an event lands at the parsed local time in the phone's zone`() = runTest {
-        every { apps.createCalendarEvent(any(), any(), any(), any()) } returns "ok"
+        every { apps.createCalendarEvent(any(), any(), any(), any(), any()) } returns "ok"
         val text = "завтра в 15:00"
         val expected = DateTimeParser.parse(text, zone)!!.instant.atZone(zone).toInstant().toEpochMilli()
 
         planner.run(CommandResult.CreateEvent("врач", text), russian = true)
 
-        verify { apps.createCalendarEvent("врач", expected, expected + 3_600_000L, any()) }
+        verify { apps.createCalendarEvent("врач", expected, expected + 3_600_000L, any(), true) }
     }
 
     @Test
     fun `an unreadable time is said, not guessed`() = runTest {
         val reply = planner.run(CommandResult.CreateEvent("врач", "когда-нибудь"), russian = true)
-        assertTrue(reply, reply.contains("couldn't work out"))
-        verify(exactly = 0) { apps.createCalendarEvent(any(), any(), any(), any()) }
+        assertEquals("Не поняла, на какое время это записать.", reply)
+        verify(exactly = 0) { apps.createCalendarEvent(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a note is kept on the phone before anything is said`() = runTest {
+        assertEquals("Записала.", planner.run(CommandResult.CreateNote("купить хлеб"), russian = true))
+        coVerify { notes.save("купить хлеб") }
+    }
+
+    @Test
+    fun `a long list of notes is cut short for the ear`() = runTest {
+        coEvery { notes.find(null) } returns List(5) { NoteEntity(id = it.toLong(), text = "мысль $it") }
+        assertEquals(
+            "«мысль 0»; «мысль 1»; «мысль 2». И ещё 2 заметки.",
+            planner.run(CommandResult.FindNotes(null), russian = true)
+        )
+    }
+
+    @Test
+    fun `an unclear request deletes no note`() = runTest {
+        coEvery { notes.find("отпуск") } returns
+            listOf(NoteEntity(1, "отпуск: билеты"), NoteEntity(2, "отпуск: отель"))
+        val reply = planner.run(CommandResult.DeleteNote("отпуск"), russian = true)
+        assertTrue(reply, reply.startsWith("Таких заметок 2"))
+        coVerify(exactly = 0) { notes.delete(any()) }
+    }
+
+    @Test
+    fun `the last note is the newest one`() = runTest {
+        coEvery { notes.find(null) } returns listOf(NoteEntity(2, "новая"), NoteEntity(1, "старая"))
+        assertEquals("Удалила заметку «новая».", planner.run(CommandResult.DeleteNote(null), russian = true))
+        coVerify { notes.delete(match { it.id == 2L }) }
+    }
+
+    @Test
+    fun `bought milk is ticked off, a new phone is not an errand`() = runTest {
+        coEvery { errands.allOpen() } returns
+            listOf(ErrandEntity(1, "молоко 2 литра"), ErrandEntity(2, "новый чехол"), ErrandEntity(3, "хлеб"))
+        val milk = CommandResult.FinishErrand("молоко и хлеб", "купил молоко и хлеб")
+        assertEquals("Вычеркнула: хлеб.", planner.finishErrand(milk, russian = true))
+        assertEquals(
+            "Вычеркнула: молоко 2 литра.",
+            planner.finishErrand(CommandResult.FinishErrand("молоко", "молоко купил"), russian = true)
+        )
+        val phone = CommandResult.FinishErrand("новый телефон", "купил новый телефон")
+        assertEquals(null, planner.finishErrand(phone, russian = true))
+        coVerify(exactly = 0) { errands.markDone(2) }
     }
 }
 

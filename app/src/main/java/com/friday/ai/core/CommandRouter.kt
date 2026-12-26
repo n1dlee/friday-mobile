@@ -220,6 +220,10 @@ class CommandRouter(private val now: () -> java.time.LocalDateTime = java.time.L
             if (p.containsMatchIn(trimmed)) return CommandResult.ToggleFlashlight
         }
 
+        // Before chats, which also claim "прочитай …".
+        NoteRequest.parse(trimmed)?.let { return it }
+        ErrandRequest.parse(trimmed)?.let { return it }
+
         // Before notes: "запиши видео" and "запиши голос" both start with the
         // verb the note pattern claims, and were being filed as notes.
         routeCamera(trimmed)?.let { return it }

@@ -59,6 +59,13 @@ val appModule = module {
     single { get<FridayDatabase>().notificationDao() }
     single { get<FridayDatabase>().sessionSummaryDao() }
     single { get<FridayDatabase>().errandDao() }
+    single { get<FridayDatabase>().noteDao() }
+    single {
+        val copies = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
+        )
+        com.friday.ai.service.NoteStore(get(), copy = { get<FridayMemory>().copyNote(it) }, scope = copies)
+    }
     // Moving to another phone: everything in one passphrase-encrypted file.
     single {
         com.friday.ai.data.backup.SettingsTransfer(
@@ -254,6 +261,8 @@ val appModule = module {
     }
     viewModel { com.friday.ai.ui.diagnostics.DiagnosticsViewModel(get()) }
     viewModel { com.friday.ai.ui.modes.ModesViewModel(get(), get(), get()) }
+    viewModel { com.friday.ai.ui.notes.NotesViewModel(get()) }
+    viewModel { com.friday.ai.ui.access.AccessViewModel(get(), get()) }
     single { com.friday.ai.ui.notebook.NotebookInbox() }
     viewModel { com.friday.ai.ui.settings.TransferViewModel(androidContext(), get(), get(), get()) }
     viewModel { com.friday.ai.ui.settings.LocationViewModel(get()) }
